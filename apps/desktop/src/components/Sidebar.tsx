@@ -1,3 +1,4 @@
+import nornMark from "../assets/norn-mark.png";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 
@@ -29,7 +30,10 @@ export function Sidebar({ view, onSelect }: { view: View; onSelect: (v: View) =>
   const t = useT();
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-panel">
-      <div className="flex h-12 items-center px-4 text-[15px] font-semibold tracking-tight">Norn</div>
+      <div className="flex h-12 items-center gap-2 px-3 text-[15px] font-semibold tracking-tight">
+        <img src={nornMark} alt="" className="size-7" draggable={false} />
+        Norn
+      </div>
 
       <nav className="flex flex-col gap-0.5 px-2">
         {items.map((item) => {
