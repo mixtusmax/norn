@@ -1,0 +1,19 @@
+[package]
+name = "norn-core"
+description = "Norn domain logic: storage, settings, and (later) projects, sessions, providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

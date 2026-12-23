@@ -1,0 +1,24 @@
+[package]
+name = "norn-desktop"
+description = "Norn desktop app (Tauri shell; talks to nornd)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+norn-protocol.workspace = true
+norn-client.workspace = true
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+ts-rs.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+//! Norn domain logic. M0 holds storage and settings; projects, workspaces,
+//! sessions and providers arrive in later milestones.
+
+pub mod db;
+pub mod settings;
+
+pub use db::{Db, DbError};
+
+/// Current Unix time in milliseconds.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
