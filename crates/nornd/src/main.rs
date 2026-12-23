@@ -5,11 +5,21 @@
 //! in the data directory.
 
 #[cfg(unix)]
+mod agents;
+#[cfg(unix)]
+mod env;
+#[cfg(unix)]
 mod events;
 #[cfg(unix)]
 mod handlers;
 #[cfg(unix)]
 mod server;
+#[cfg(unix)]
+mod sessions;
+#[cfg(unix)]
+mod terminal;
+#[cfg(unix)]
+mod workspaces;
 
 #[cfg(not(unix))]
 fn main() {
@@ -95,7 +105,11 @@ mod unix_main {
                 return ExitCode::FAILURE;
             }
         };
-        match runtime.block_on(serve(paths)) {
+        let result = runtime.block_on(serve(paths));
+        // Do not wait for stray blocking work (a slow login shell, a git
+        // call): the lock must be released promptly so a new daemon can start.
+        runtime.shutdown_timeout(std::time::Duration::from_millis(500));
+        match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 tracing::error!(error = format!("{e:#}"), "nornd stopped with an error");
@@ -118,7 +132,46 @@ mod unix_main {
         let listener = UnixListener::bind(&socket).with_context(|| format!("binding {}", socket.display()))?;
         std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600))?;
 
-        let daemon = Arc::new(Daemon::new(paths, db, token));
+        let ended = db.end_orphaned_sessions(norn_core::now_ms())?;
+        if ended > 0 {
+            tracing::info!(ended, "marked sessions from the previous run as exited");
+        }
+        let norn_bin = find_norn_binary();
+        if norn_bin.is_none() {
+            tracing::warn!("norn binary not found next to nornd or on PATH; agent status hooks are off");
+        }
+        let (daemon, mut term_events) = Daemon::new(paths, db, token, norn_bin);
+        let daemon = Arc::new(daemon);
+
+        // Capture the agent environment now so the first session starts fast.
+        {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                daemon.base_env().await;
+            });
+        }
+        {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                while let Some(event) = term_events.recv().await {
+                    match event {
+                        crate::terminal::TermEvent::Exited { terminal_id, code } => {
+                            daemon.on_terminal_exit(terminal_id, code)
+                        }
+                    }
+                }
+            });
+        }
+        {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(3));
+                loop {
+                    tick.tick().await;
+                    daemon.decay_heuristics();
+                }
+            });
+        }
         tracing::info!(
             version = env!("CARGO_PKG_VERSION"),
             pid = std::process::id(),
@@ -136,9 +189,24 @@ mod unix_main {
         };
         server::serve(daemon.clone(), listener).await;
         signals.abort();
+        // Agents die with the daemon; their sessions become resumable history.
+        daemon.terminals.kill_all();
         let _ = std::fs::remove_file(&socket);
         tracing::info!("nornd stopped");
         Ok(())
+    }
+
+    /// `norn` next to this binary, else on PATH.
+    fn find_norn_binary() -> Option<std::path::PathBuf> {
+        let sibling = std::env::current_exe().ok()?.parent()?.join("norn");
+        if sibling.is_file() {
+            return Some(sibling);
+        }
+        std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path)
+                .map(|d| d.join("norn"))
+                .find(|p| p.is_file())
+        })
     }
 
     async fn wait_for_signal() {

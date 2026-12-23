@@ -16,6 +16,8 @@ fn main() {
         .init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(bridge::Bridge::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -26,7 +28,13 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bridge::connection_state, bridge::rpc])
+        .invoke_handler(tauri::generate_handler![
+            bridge::connection_state,
+            bridge::rpc,
+            bridge::terminal_attach,
+            bridge::terminal_detach,
+            bridge::terminal_write,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Norn");
 }

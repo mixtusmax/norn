@@ -17,6 +17,13 @@
 | dirs | 平台标准目录 | MIT / Apache-2.0 |
 | libc | `setsid`，让守护进程脱离启动它的会话 | MIT / Apache-2.0 |
 | tauri / tauri-build | 桌面应用壳 | MIT / Apache-2.0 |
+| portable-pty | 跨平台伪终端（PTY） | MIT |
+| vt100 | 守护进程中的无界面终端状态（见 ADR 0001） | MIT |
+| ulid | 生成按时间排序的唯一 ID | MIT |
+| toml | 读取用户的 Codex 配置（通知程序串联） | MIT / Apache-2.0 |
+| crossterm | `norn attach` 的原始模式和终端尺寸 | MIT |
+| tauri-plugin-notification | 桌面通知 | MIT / Apache-2.0 |
+| tauri-plugin-dialog | 选择文件夹、确认对话框 | MIT / Apache-2.0 |
 | tempfile（仅测试） | 测试用临时目录 | MIT / Apache-2.0 |
 
 ## 前端（apps/desktop）
@@ -25,6 +32,8 @@
 |---|---|---|
 | react / react-dom | 界面 | MIT |
 | @tauri-apps/api | 调用 Tauri 命令、监听事件 | MIT / Apache-2.0 |
+| @tauri-apps/plugin-notification / plugin-dialog | 上面两个插件的前端接口 | MIT / Apache-2.0 |
+| @xterm/xterm 及 addon-fit、addon-webgl、addon-unicode11 | 终端显示 | MIT |
 | vite / @vitejs/plugin-react | 开发服务器和构建 | MIT |
 | tailwindcss / @tailwindcss/vite | 样式 | MIT |
 | typescript | 类型检查 | Apache-2.0 |

@@ -7,6 +7,7 @@
 pub mod api;
 pub mod frame;
 pub mod message;
+pub mod model;
 pub mod paths;
 
 pub use frame::{Frame, FrameError, read_frame, write_frame};

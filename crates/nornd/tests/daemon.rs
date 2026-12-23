@@ -24,10 +24,23 @@ impl Drop for KillOnDrop {
 }
 
 async fn start(paths: &NornPaths) -> (Client, EventStream, KillOnDrop) {
-    ensure_daemon(paths, Some(Path::new(BIN))).await.expect("daemon starts");
+    if let Err(e) = ensure_daemon(paths, Some(Path::new(BIN))).await {
+        panic!("daemon did not start: {e}\n--- nornd log ---\n{}", daemon_log(paths));
+    }
     let (client, events) = Client::connect(paths, "test", "0").await.expect("connects");
     let pid = client.hello().pid;
     (client, events, KillOnDrop(pid))
+}
+
+/// Everything nornd logged under `paths`, for failure messages.
+fn daemon_log(paths: &NornPaths) -> String {
+    let mut out = String::new();
+    if let Ok(entries) = std::fs::read_dir(&paths.log_dir) {
+        for e in entries.flatten() {
+            out.push_str(&std::fs::read_to_string(e.path()).unwrap_or_default());
+        }
+    }
+    out
 }
 
 async fn next_event(events: &mut EventStream) -> norn_protocol::api::Event {

@@ -19,6 +19,8 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 ts-rs.workspace = true
+tauri-plugin-notification = "2"
+tauri-plugin-dialog = "2"
 
 [lints]
 workspace = true

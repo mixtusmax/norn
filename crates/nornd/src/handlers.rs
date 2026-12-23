@@ -4,8 +4,13 @@ use norn_core::DbError;
 use norn_protocol::RpcError;
 use norn_protocol::api::{DaemonInfo, SettingsChanged, SettingsGetParams, SettingsSetParams, methods, topics};
 use norn_protocol::message::codes;
+use norn_protocol::model::{
+    self, AgentInfo, AgentKind, IdParams, ProjectAddParams, SessionHookParams, SessionListParams, SessionRenameParams,
+    SessionStartParams, TerminalResizeParams, WorkspaceCreateParams, WorkspaceDeleteParams, WorkspaceListParams,
+};
 use serde_json::Value;
 
+use crate::agents;
 use crate::server::{Daemon, parse};
 
 pub async fn dispatch(daemon: &Daemon, method: &str, params: Value) -> Result<Value, RpcError> {
@@ -30,6 +35,88 @@ pub async fn dispatch(daemon: &Daemon, method: &str, params: Value) -> Result<Va
             }
             Ok(Value::Null)
         }
+        model::methods::AGENT_LIST => to_value(agent_list(daemon).await),
+
+        model::methods::PROJECT_LIST => to_value(daemon.db.projects().map_err(db_error)?),
+        model::methods::PROJECT_ADD => {
+            let p: ProjectAddParams = parse(params)?;
+            to_value(daemon.add_project(&p.path).await?)
+        }
+        model::methods::PROJECT_REMOVE => {
+            let p: IdParams = parse(params)?;
+            daemon.remove_project(&p.id).map(|_| Value::Null)
+        }
+
+        model::methods::WORKSPACE_LIST => {
+            let p: WorkspaceListParams = parse(params)?;
+            to_value(
+                daemon
+                    .db
+                    .workspaces(p.project_id.as_deref(), p.include_archived)
+                    .map_err(db_error)?,
+            )
+        }
+        model::methods::WORKSPACE_CREATE => {
+            let p: WorkspaceCreateParams = parse(params)?;
+            to_value(daemon.create_workspace(p).await?)
+        }
+        model::methods::WORKSPACE_ARCHIVE => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.archive_workspace(&p.id)?)
+        }
+        model::methods::WORKSPACE_DELETE => {
+            let p: WorkspaceDeleteParams = parse(params)?;
+            daemon.delete_workspace(&p.id, p.force).await.map(|_| Value::Null)
+        }
+
+        model::methods::SESSION_LIST => {
+            let p: SessionListParams = parse(params)?;
+            let sessions = daemon.db.sessions(p.workspace_id.as_deref()).map_err(db_error)?;
+            to_value(sessions.into_iter().map(|s| daemon.view(s)).collect::<Vec<_>>())
+        }
+        model::methods::SESSION_START => {
+            let p: SessionStartParams = parse(params)?;
+            to_value(daemon.start_session(p).await?)
+        }
+        model::methods::SESSION_STOP => {
+            let p: IdParams = parse(params)?;
+            daemon.stop_session(&p.id).map(|_| Value::Null)
+        }
+        model::methods::SESSION_RENAME => {
+            let p: SessionRenameParams = parse(params)?;
+            let title = p.title.trim();
+            if title.is_empty() {
+                return Err(RpcError::invalid_params("title is empty"));
+            }
+            let mut s = daemon
+                .db
+                .session(&p.id)
+                .map_err(db_error)?
+                .ok_or_else(|| RpcError::failed("no such session"))?;
+            s.title = title.to_owned();
+            daemon.db.update_session(&s).map_err(db_error)?;
+            daemon.publish_session(&s);
+            Ok(Value::Null)
+        }
+        model::methods::SESSION_REMOVE => {
+            let p: IdParams = parse(params)?;
+            daemon.remove_session(&p.id).map(|_| Value::Null)
+        }
+        model::methods::SESSION_HOOK => {
+            let p: SessionHookParams = parse(params)?;
+            daemon.apply_hook(p).map(|_| Value::Null)
+        }
+
+        model::methods::TERMINAL_RESIZE => {
+            let p: TerminalResizeParams = parse(params)?;
+            let t = daemon
+                .terminals
+                .get(p.terminal_id)
+                .ok_or_else(|| RpcError::failed("no such terminal"))?;
+            t.resize(p.cols, p.rows);
+            Ok(Value::Null)
+        }
+
         _ => Err(RpcError::new(
             codes::METHOD_NOT_FOUND,
             format!("unknown method {method:?}"),
@@ -50,11 +137,78 @@ fn daemon_info(d: &Daemon) -> DaemonInfo {
     }
 }
 
-fn to_value<T: serde::Serialize>(v: T) -> Result<Value, RpcError> {
+async fn agent_list(daemon: &Daemon) -> Vec<AgentInfo> {
+    let env = daemon.base_env().await.clone();
+    let overrides: Vec<Option<String>> = AgentKind::ALL
+        .iter()
+        .map(|k| {
+            let key = format!("agents.{}.path", k.as_str());
+            daemon
+                .db
+                .setting(&key)
+                .ok()
+                .flatten()
+                .and_then(|v| v.as_str().map(str::to_owned))
+        })
+        .collect();
+    let hooks = daemon.norn_bin.is_some();
+    tokio::task::spawn_blocking(move || {
+        AgentKind::ALL
+            .iter()
+            .zip(overrides)
+            .map(|(&kind, over)| {
+                let path = agents::locate(kind, &env, over.as_deref());
+                let version = match (kind, &path) {
+                    (AgentKind::Shell, _) | (_, None) => None,
+                    (_, Some(p)) => version_of(p),
+                };
+                AgentInfo {
+                    kind,
+                    display_name: kind.display_name().to_owned(),
+                    installed: path.is_some(),
+                    path: path.map(|p| p.display().to_string()),
+                    version,
+                    status_hooks: hooks && kind != AgentKind::Shell,
+                }
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// First line of `<bin> --version`, if it answers within 5 seconds.
+fn version_of(bin: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let mut child = std::process::Command::new(bin)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while child.try_wait().ok()?.is_none() {
+        if std::time::Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut out = String::new();
+    child.stdout.take()?.read_to_string(&mut out).ok()?;
+    out.lines()
+        .next()
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty())
+}
+
+pub fn to_value<T: serde::Serialize>(v: T) -> Result<Value, RpcError> {
     serde_json::to_value(v).map_err(|e| RpcError::internal(e.to_string()))
 }
 
-fn db_error(e: DbError) -> RpcError {
+pub fn db_error(e: DbError) -> RpcError {
     match e {
         DbError::Invalid(msg) => RpcError::invalid_params(msg),
         other => {

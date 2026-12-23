@@ -31,7 +31,7 @@ export function StatusBar() {
     <footer className="flex h-7 shrink-0 items-center gap-2 border-t border-line bg-panel px-3 text-[11px] text-muted">
       <ConnectionDot />
       <span title={conn.state === "disconnected" ? conn.error : undefined}>{label}</span>
-      <span className="ml-auto font-mono">M0</span>
+      <span className="ml-auto font-mono">v{__APP_VERSION__}</span>
     </footer>
   );
 }

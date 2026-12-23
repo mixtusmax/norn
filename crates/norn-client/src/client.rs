@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::Bytes;
 use norn_protocol::api::{self, Event, HelloParams, HelloResult, methods};
+use norn_protocol::model::{self, TerminalAttachParams, TerminalAttachResult, TerminalIdParams};
 use norn_protocol::paths::NornPaths;
 use norn_protocol::{Frame, Message, PROTOCOL_VERSION, RpcError, read_frame, write_frame};
 use serde::Serialize;
@@ -17,6 +19,11 @@ use crate::ClientError;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>>>;
+type Routes = Arc<Mutex<HashMap<u64, mpsc::UnboundedSender<Bytes>>>>;
+
+/// Output of one attached terminal: a snapshot first, then live bytes.
+/// Ends when the terminal is detached or the connection closes.
+pub type TerminalStream = mpsc::UnboundedReceiver<Bytes>;
 
 /// Events pushed by the daemon after `events.subscribe`. Ends when the
 /// connection closes.
@@ -27,6 +34,7 @@ pub type EventStream = mpsc::UnboundedReceiver<Event>;
 pub struct Client {
     out: mpsc::Sender<Frame>,
     pending: Pending,
+    routes: Routes,
     next_id: Arc<AtomicU64>,
     closed: watch::Receiver<bool>,
     hello: HelloResult,
@@ -40,13 +48,22 @@ impl Client {
         client_kind: &str,
         client_version: &str,
     ) -> Result<(Self, EventStream), ClientError> {
-        let token_path = paths.token_file();
-        let token = std::fs::read_to_string(&token_path).map_err(|source| ClientError::Token {
-            path: token_path.display().to_string(),
+        Self::connect_to(&paths.socket(), &paths.token_file(), client_kind, client_version).await
+    }
+
+    /// Connects to an explicit socket and token file (as given to agent
+    /// processes in `NORN_SOCKET` / `NORN_TOKEN_FILE`).
+    pub async fn connect_to(
+        socket: &std::path::Path,
+        token_file: &std::path::Path,
+        client_kind: &str,
+        client_version: &str,
+    ) -> Result<(Self, EventStream), ClientError> {
+        let token = std::fs::read_to_string(token_file).map_err(|source| ClientError::Token {
+            path: token_file.display().to_string(),
             source,
         })?;
-        let socket = paths.socket();
-        let stream = UnixStream::connect(&socket)
+        let stream = UnixStream::connect(socket)
             .await
             .map_err(|source| ClientError::Connect {
                 path: socket.display().to_string(),
@@ -78,12 +95,22 @@ impl Client {
             }
         });
 
+        let routes: Routes = Arc::default();
         let reader_pending = pending.clone();
+        let reader_routes = routes.clone();
         tokio::spawn(async move {
             loop {
                 let bytes = match read_frame(&mut rd).await {
                     Ok(Some(Frame::Json(b))) => b,
-                    Ok(Some(Frame::Terminal { .. })) => continue,
+                    Ok(Some(Frame::Terminal { terminal_id, data })) => {
+                        let mut routes = reader_routes.lock().unwrap_or_else(|e| e.into_inner());
+                        if let Some(tx) = routes.get(&terminal_id)
+                            && tx.send(data).is_err()
+                        {
+                            routes.remove(&terminal_id);
+                        }
+                        continue;
+                    }
                     Ok(None) | Err(_) => break,
                 };
                 match Message::parse(&bytes) {
@@ -107,12 +134,14 @@ impl Client {
             }
             // Fail every outstanding request.
             reader_pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            reader_routes.lock().unwrap_or_else(|e| e.into_inner()).clear();
             let _ = closed_tx.send(true);
         });
 
         let client = Self {
             out: out_tx,
             pending,
+            routes,
             next_id: Arc::new(AtomicU64::new(1)),
             closed: closed_rx,
             hello: HelloResult {
@@ -158,6 +187,58 @@ impl Client {
             }
         };
         serde_json::from_value(result).map_err(|e| ClientError::Decode(e.to_string()))
+    }
+
+    /// Attaches to a terminal at the given size. The stream starts with a
+    /// snapshot of the screen; write it to a fresh emulator of that size.
+    pub async fn attach_terminal(
+        &self,
+        terminal_id: u64,
+        cols: u16,
+        rows: u16,
+    ) -> Result<(TerminalAttachResult, TerminalStream), ClientError> {
+        let (tx, rx) = mpsc::unbounded_channel();
+        // Route before asking, so the snapshot frame cannot arrive unrouted.
+        self.routes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(terminal_id, tx);
+        let params = TerminalAttachParams {
+            terminal_id,
+            cols,
+            rows,
+        };
+        match self.call(model::methods::TERMINAL_ATTACH, params).await {
+            Ok(info) => Ok((info, rx)),
+            Err(e) => {
+                self.routes
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&terminal_id);
+                Err(e)
+            }
+        }
+    }
+
+    pub async fn detach_terminal(&self, terminal_id: u64) -> Result<(), ClientError> {
+        self.routes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&terminal_id);
+        self.call::<Value>(model::methods::TERMINAL_DETACH, TerminalIdParams { terminal_id })
+            .await?;
+        Ok(())
+    }
+
+    /// Sends keyboard input (or pasted text) to a terminal.
+    pub async fn write_terminal(&self, terminal_id: u64, data: impl Into<Bytes>) -> Result<(), ClientError> {
+        self.out
+            .send(Frame::Terminal {
+                terminal_id,
+                data: data.into(),
+            })
+            .await
+            .map_err(|_| ClientError::Closed)
     }
 
     pub fn is_closed(&self) -> bool {

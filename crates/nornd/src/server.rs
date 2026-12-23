@@ -1,8 +1,9 @@
 //! Socket server: one task per connection, hello handshake, request dispatch,
 //! event forwarding.
 
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
 use norn_core::Db;
@@ -16,8 +17,13 @@ use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::task::JoinHandle;
 
+use norn_protocol::model::{self, TerminalAttachParams, TerminalAttachResult, TerminalIdParams};
+
+use crate::env::BaseEnv;
 use crate::events::EventBus;
 use crate::handlers;
+use crate::sessions::LiveSessions;
+use crate::terminal::{TermEvent, TerminalManager};
 
 /// Outgoing frames queued per connection before the writer applies backpressure.
 const OUTBOX_CAPACITY: usize = 1024;
@@ -26,25 +32,54 @@ pub struct Daemon {
     pub paths: NornPaths,
     pub db: Db,
     pub bus: EventBus,
+    pub terminals: TerminalManager,
+    pub live: LiveSessions,
+    /// The `norn` binary hooks call back through; `None` disables hooks.
+    pub norn_bin: Option<PathBuf>,
     pub started_at_ms: i64,
     started: Instant,
     token: String,
     clients: AtomicU32,
+    next_conn: AtomicU64,
+    base_env: tokio::sync::OnceCell<BaseEnv>,
     shutdown: watch::Sender<bool>,
 }
 
 impl Daemon {
-    pub fn new(paths: NornPaths, db: Db, token: String) -> Self {
-        Self {
+    pub fn new(
+        paths: NornPaths,
+        db: Db,
+        token: String,
+        norn_bin: Option<PathBuf>,
+    ) -> (Self, mpsc::UnboundedReceiver<TermEvent>) {
+        let (term_tx, term_rx) = mpsc::unbounded_channel();
+        let daemon = Self {
             paths,
             db,
             bus: EventBus::new(),
+            terminals: TerminalManager::new(term_tx),
+            live: LiveSessions::default(),
+            norn_bin,
             started_at_ms: norn_core::now_ms(),
             started: Instant::now(),
             token,
             clients: AtomicU32::new(0),
+            next_conn: AtomicU64::new(1),
+            base_env: tokio::sync::OnceCell::new(),
             shutdown: watch::channel(false).0,
-        }
+        };
+        (daemon, term_rx)
+    }
+
+    /// The environment agents run with, captured once from the login shell.
+    pub async fn base_env(&self) -> &BaseEnv {
+        self.base_env
+            .get_or_init(|| async {
+                tokio::task::spawn_blocking(BaseEnv::capture)
+                    .await
+                    .unwrap_or_else(|_| BaseEnv::capture())
+            })
+            .await
     }
 
     pub fn uptime_ms(&self) -> u64 {
@@ -89,6 +124,7 @@ pub async fn serve(daemon: Arc<Daemon>, listener: UnixListener) {
 }
 
 struct Connection {
+    id: u64,
     daemon: Arc<Daemon>,
     out: mpsc::Sender<Frame>,
     client: Option<String>,
@@ -118,6 +154,7 @@ async fn handle_connection(daemon: Arc<Daemon>, stream: UnixStream) {
     });
 
     let mut conn = Connection {
+        id: daemon.next_conn.fetch_add(1, Ordering::Relaxed),
         daemon: daemon.clone(),
         out: out_tx,
         client: None,
@@ -130,7 +167,18 @@ async fn handle_connection(daemon: Arc<Daemon>, stream: UnixStream) {
         };
         let bytes = match frame {
             Ok(Some(Frame::Json(b))) => b,
-            Ok(Some(Frame::Terminal { .. })) => continue, // Terminals arrive in M1.
+            Ok(Some(Frame::Terminal { terminal_id, data })) => {
+                // Input is only accepted after hello.
+                if conn.client.is_some()
+                    && let Some(t) = daemon.terminals.get(terminal_id)
+                {
+                    if let Err(e) = t.write(&data) {
+                        tracing::debug!(terminal = terminal_id, error = %e, "terminal write failed");
+                    }
+                    daemon.on_terminal_input(terminal_id, &data);
+                }
+                continue;
+            }
             Ok(None) => break,
             Err(e) => {
                 tracing::debug!(error = %e, "client read failed");
@@ -154,6 +202,7 @@ async fn handle_connection(daemon: Arc<Daemon>, stream: UnixStream) {
     if let Some(task) = conn.subscription.take() {
         task.abort();
     }
+    daemon.terminals.detach_connection(conn.id);
     if let Some(client) = conn.client.take() {
         daemon.clients.fetch_sub(1, Ordering::Relaxed);
         tracing::info!(%client, "client disconnected");
@@ -185,6 +234,26 @@ async fn handle_request(conn: &mut Connection, id: u64, method: &str, params: Va
             Ok(p) => return subscribe(conn, id, p).await,
             Err(e) => Err(e),
         },
+        model::methods::TERMINAL_ATTACH => parse::<TerminalAttachParams>(params).and_then(|p| {
+            let t = daemon
+                .terminals
+                .get(p.terminal_id)
+                .ok_or_else(|| RpcError::failed(format!("no terminal {}", p.terminal_id)))?;
+            // Queues the snapshot frame on this connection's outbox.
+            let info = t.attach(conn.id, conn.out.clone(), p.cols, p.rows);
+            handlers::to_value(TerminalAttachResult {
+                terminal_id: t.id,
+                cols: info.cols,
+                rows: info.rows,
+                exited: info.exited,
+            })
+        }),
+        model::methods::TERMINAL_DETACH => parse::<TerminalIdParams>(params).map(|p| {
+            if let Some(t) = daemon.terminals.get(p.terminal_id) {
+                t.detach(conn.id);
+            }
+            Value::Null
+        }),
         methods::DAEMON_SHUTDOWN => {
             tracing::info!("shutdown requested by client");
             daemon.bus.publish(topics::DAEMON_SHUTDOWN, json!({}));

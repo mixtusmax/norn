@@ -535,6 +535,15 @@ CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)
 - 通过 hooks 检测状态，等待输入时发送系统通知。
 - `norn` 命令行：`norn ls`、`norn attach <session>`、`norn new <project> --agent claude`。
 - **验收**：同时运行 3 个 Agent，分别在 3 个 worktree 里修改代码；关掉界面 10 分钟后再打开，3 个会话都在继续运行，屏幕显示正确；Agent 等待确认时能收到通知。
+- **状态（2026-12-23）：已完成。** 验收：在 3 个 worktree 里各运行一个会话（2 个持续输出的 shell 循环、1 个真实的 Claude Code），关闭桌面应用 10 分 5 秒后重新打开，3 个会话都在继续运行（循环计数从开始一直增加到 63），应用连回同一个守护进程；Claude Code 的“信任此文件夹”提示被正确识别为“需要处理”并发出通知。端到端测试 `crates/nornd/tests/sessions.rs` 覆盖项目、worktree、初始化脚本、终端读写和重新连接恢复、hooks、通知、删除和守护进程重启。
+- 实现与设计不同或做了补充的地方：
+  - **终端状态机选用 vt100**（ADR 0001，关闭待定问题 Q2）。滚动历史目前只保存在内存里（每个终端 1 万行），**写入磁盘留到后续**。
+  - **Codex 的状态来源改用 `notify`**：Codex 的 hooks 需要用户先“信任”才会运行，所以改为在启动时通过 `-c notify=[...]` 注入通知程序（事件：一轮结束、请求批准）。如果用户自己已经配置了 notify，`norn hook` 会在报告后接着调用用户原来的程序。Claude Code 仍按设计通过 `--settings` 注入 hooks，不修改任何用户文件。
+  - **启动阶段的提示**：Claude Code 在“信任此文件夹”等提示被确认之前不会触发 hooks。新增启发式规则：Agent 处于 starting 状态且 4 秒没有新输出，就判断为“需要处理”并发通知。
+  - **Agent 的环境变量**：登录 shell 从一个**干净的环境**启动（只保留 HOME、语言、桌面会话、代理等基本变量），再由用户的配置文件补全。这样，从其他工具（IDE、Agent）里启动 Norn 时，那些工具的会话标记和令牌（如 `CLAUDE_CODE_*`、`ORCA_*`）不会泄漏给 Norn 启动的 Agent。
+  - Agent 进程里还会注入 `NORN_SOCKET` 和 `NORN_TOKEN_FILE`，`norn hook`（以及以后 M6 的编排）通过它们连回守护进程。
+  - 修复了 M0 遗留的一个竞争问题：旧守护进程已经删除 socket 但还没释放锁时启动新守护进程，客户端会一直等待。现在客户端会在短暂等待后重试。
+  - 前端提供了开发用的模拟模式（`?mock`），可以在浏览器里预览界面。
 
 ### M2 供应商
 - 预设库、添加和测试供应商、配置方案、Claude Code 和 Codex 的配置写入器、配置备份和恢复。
@@ -639,7 +648,7 @@ norn/
 | # | 问题 | 决定时间 |
 |---|---|---|
 | ~~Q1~~ | ~~正式名称~~ | **已决定：Norn**（见第 0.1 节） |
-| Q2 | 无界面终端状态机选 `vt100` 还是 `alacritty_terminal` | M1 开工前，做一次性能和兼容性对比 |
+| ~~Q2~~ | ~~无界面终端状态机选 `vt100` 还是 `alacritty_terminal`~~ | **已决定：vt100**（见 `docs/decisions/0001-terminal-state-vt100.md`） |
 | Q3 | 编辑器选 Monaco 还是 CodeMirror 6（体积、diff 能力、中文输入法支持） | M3 开工前 |
 | Q4 | 聊天模式优先对接 ACP，还是各个 CLI 自己的格式 | M4 开工前，调研当时各个 CLI 的支持情况 |
 | Q5 | 屏幕操作在 Wayland 下的可行方案 | M8 开工前做技术验证 |

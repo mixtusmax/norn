@@ -14,6 +14,7 @@
   --ok: #2e9b5f;
   --warn: #b7791f;
   --err: #c2413b;
+  --term-bg: #fbfbfa;
   color-scheme: light;
 }
 
@@ -29,6 +30,7 @@
   --ok: #4cc38a;
   --warn: #e0a84a;
   --err: #ef6a62;
+  --term-bg: #101216;
   color-scheme: dark;
 }
 
@@ -74,4 +76,10 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* xterm draws its own background; keep the padding around it the same color. */
+.norn-terminal .xterm,
+.norn-terminal .xterm-viewport {
+  background-color: var(--term-bg) !important;
 }

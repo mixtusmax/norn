@@ -17,7 +17,7 @@ mod client;
 mod spawn;
 
 #[cfg(unix)]
-pub use client::{Client, EventStream};
+pub use client::{Client, EventStream, TerminalStream};
 #[cfg(unix)]
 pub use spawn::{DaemonStart, ensure_daemon, find_daemon_binary};
 

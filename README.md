@@ -5,7 +5,7 @@
 名字取自北欧神话中的三位命运女神 Norn。她们在世界之树的树根下编织过去、现在和将来的命运之线，就像 Norn 把许多 Agent 的工作编织到一起。
 
 - 设计文档：[docs/design.md](docs/design.md)
-- 当前进度：**M0 项目骨架已完成**，下一步是 M1（终端、Agent 会话、worktree）
+- 当前进度：**M1 已完成**（项目和 worktree、Claude Code / Codex / Shell 会话、终端恢复、状态检测和通知），下一步是 M2（供应商和中转站切换）
 
 上级目录中的 `orca`、`cc-switch`、`freefall` 仅作为功能参考，本项目不使用它们的任何代码（见设计文档第 2 节）。
 
@@ -14,8 +14,8 @@
 | 路径 | 内容 |
 |---|---|
 | `crates/norn-protocol` | 通信协议：帧格式、JSON-RPC 消息、方法和类型定义、各平台目录 |
-| `crates/norn-core` | 业务逻辑：SQLite 存储和迁移、设置 |
-| `crates/nornd` | 守护进程（代号 Urd）：单实例锁、Unix socket 服务、令牌校验、事件总线 |
+| `crates/norn-core` | 业务逻辑：SQLite 存储和迁移、设置、项目／工作区／会话数据、git 操作 |
+| `crates/nornd` | 守护进程（代号 Urd）：Unix socket 服务、事件总线、PTY 终端和屏幕快照、Agent 适配和状态检测 |
 | `crates/norn-client` | 客户端库：连接守护进程，守护进程没在运行时自动启动它 |
 | `crates/norn-cli` | `norn` 命令行 |
 | `apps/desktop` | 桌面应用：`src-tauri/` 是 Rust 桥接层，`src/` 是 React 界面 |
@@ -35,11 +35,21 @@ just gen-types      # 修改协议类型后，重新生成 TypeScript 类型
 命令行：
 
 ```bash
+norn project add .                 # 把当前目录（所在的 git 仓库）加为项目
+norn ws new fix-login              # 新建 worktree 工作区（分支 norn/fix-login）
+norn new                           # 在当前目录所在的工作区启动 Claude Code 并接入
+norn new -a codex --in fix-login   # 在指定工作区启动 Codex
+norn new -a shell -d -- make test  # 在后台运行一条命令
+norn ls                            # 列出项目、工作区和会话状态
+norn attach <会话>                 # 接入会话（会话 ID 末尾几位或标题），Ctrl+] 退出
+norn stop <会话>
 norn daemon status|start|stop
-norn settings get [key]
 norn settings set ui.theme dark
-norn events 'settings.*'     # 实时打印事件
-norn ping
+norn events 'session.*'            # 实时打印事件
 ```
+
+在工作区里放一个 `.norn/setup.sh`，新建 worktree 时会自动运行它（比如复制 `.env`、安装依赖）。
+
+前端界面可以在浏览器里预览，不需要启动应用：开发服务器运行时打开 `http://localhost:1420/?mock`，会使用模拟数据。
 
 设置环境变量 `NORN_HOME=<目录>` 可以把所有数据放到一个单独的目录里（测试或同时运行第二套实例时使用）。

@@ -2,7 +2,9 @@
 //! sessions and providers arrive in later milestones.
 
 pub mod db;
+pub mod git;
 pub mod settings;
+pub mod store;
 
 pub use db::{Db, DbError};
 

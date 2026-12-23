@@ -1,5 +1,6 @@
 // App state fed by daemon events. One small external store; components read
-// only the slice they need through `useStore`.
+// only the slice they need through `useStore` (select existing references,
+// never build new objects in a selector).
 
 import { useSyncExternalStore } from "react";
 
@@ -11,28 +12,63 @@ import {
   onConnection,
   onDaemonEvent,
   onResync,
+  type AgentInfo,
   type ConnectionState,
   type JsonValue,
+  type Notice,
+  type Project,
+  type Session,
+  type Workspace,
 } from "./norn";
 
 export type Settings = Record<string, JsonValue>;
+type ById<T> = Record<string, T>;
+
+export interface Layout {
+  /** Session shown in the main pane. */
+  active?: string;
+  /** Session shown in the split pane, if split. */
+  split?: string;
+}
 
 export interface AppState {
   connection: ConnectionState;
+  /** Bumped on every (re)connect; terminals re-attach when it changes. */
+  epoch: number;
   settings: Settings;
+  agents: AgentInfo[];
+  projects: ById<Project>;
+  workspaces: ById<Workspace>;
+  sessions: ById<Session>;
+  /** Selected workspace, or null for the overview. */
+  selected: string | null;
+  layouts: ById<Layout>;
 }
+
+const SELECTED_KEY = "norn.selectedWorkspace";
 
 let state: AppState = {
   connection: isTauri
     ? { state: "connecting" }
     : { state: "disconnected", error: "Not running inside the Norn app", retryInMs: 0 },
+  epoch: 0,
   settings: {},
+  agents: [],
+  projects: {},
+  workspaces: {},
+  sessions: {},
+  selected: localStorage.getItem(SELECTED_KEY),
+  layouts: {},
 };
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<AppState>) {
   state = { ...state, ...patch };
   for (const l of listeners) l();
+}
+
+export function getState(): AppState {
+  return state;
 }
 
 export function useStore<T>(select: (s: AppState) => T): T {
@@ -45,11 +81,27 @@ export function useStore<T>(select: (s: AppState) => T): T {
   );
 }
 
-async function refetch() {
-  const all = await call("settings.get", {});
-  if (all && typeof all === "object" && !Array.isArray(all)) {
-    update({ settings: all as Settings });
-  }
+function byId<T extends { id: string }>(items: T[]): ById<T> {
+  return Object.fromEntries(items.map((i) => [i.id, i]));
+}
+
+function without<T>(map: ById<T>, id: string): ById<T> {
+  const next = { ...map };
+  delete next[id];
+  return next;
+}
+
+// ------------------------------------------------------------- actions
+
+export function selectWorkspace(id: string | null) {
+  if (id) localStorage.setItem(SELECTED_KEY, id);
+  else localStorage.removeItem(SELECTED_KEY);
+  update({ selected: id });
+}
+
+export function setLayout(workspaceId: string, patch: Partial<Layout>) {
+  const current = state.layouts[workspaceId] ?? {};
+  update({ layouts: { ...state.layouts, [workspaceId]: { ...current, ...patch } } });
 }
 
 export async function setSetting(key: string, value: JsonValue) {
@@ -62,7 +114,97 @@ export async function setSetting(key: string, value: JsonValue) {
     await call("settings.set", { key, value });
   } catch (err) {
     console.error("settings.set failed", err);
-    void refetch();
+    void refetchAll();
+  }
+}
+
+/** Puts a freshly started session on screen. */
+export function showSession(session: Session) {
+  update({ sessions: { ...state.sessions, [session.id]: session } });
+  setLayout(session.workspaceId, { active: session.id });
+  selectWorkspace(session.workspaceId);
+}
+
+export async function refreshAgents() {
+  update({ agents: await call("agent.list", {}) });
+}
+
+// ------------------------------------------------------------- sync
+
+async function refetchAll() {
+  const [settings, projects, workspaces, sessions] = await Promise.all([
+    call("settings.get", {}),
+    call("project.list", {}),
+    call("workspace.list", { includeArchived: false }),
+    call("session.list", {}),
+  ]);
+  const patch: Partial<AppState> = {
+    projects: byId(projects),
+    workspaces: byId(workspaces),
+    sessions: byId(sessions),
+  };
+  if (settings && typeof settings === "object" && !Array.isArray(settings)) patch.settings = settings as Settings;
+  if (state.selected && !patch.workspaces?.[state.selected]) {
+    localStorage.removeItem(SELECTED_KEY);
+    patch.selected = null;
+  }
+  update(patch);
+  void refreshAgents();
+}
+
+const noticeHandlers = new Set<(n: Notice) => void>();
+
+/** Subscribe to `notify` events from the daemon. */
+export function onNotice(handler: (n: Notice) => void): () => void {
+  noticeHandlers.add(handler);
+  return () => noticeHandlers.delete(handler);
+}
+
+function applyEvent(topic: string, data: unknown) {
+  switch (topic) {
+    case "settings.changed": {
+      const { key, value } = data as SettingsChanged;
+      const settings = { ...state.settings };
+      if (value === null) delete settings[key];
+      else settings[key] = value as JsonValue;
+      update({ settings });
+      break;
+    }
+    case "project.changed": {
+      const p = data as Project;
+      update({ projects: { ...state.projects, [p.id]: p } });
+      break;
+    }
+    case "project.removed":
+      update({ projects: without(state.projects, (data as { id: string }).id) });
+      break;
+    case "workspace.changed": {
+      const w = data as Workspace;
+      if (w.state === "archived") {
+        update({ workspaces: without(state.workspaces, w.id) });
+        if (state.selected === w.id) selectWorkspace(null);
+      } else {
+        update({ workspaces: { ...state.workspaces, [w.id]: w } });
+      }
+      break;
+    }
+    case "workspace.removed": {
+      const id = (data as { id: string }).id;
+      update({ workspaces: without(state.workspaces, id) });
+      if (state.selected === id) selectWorkspace(null);
+      break;
+    }
+    case "session.changed": {
+      const s = data as Session;
+      update({ sessions: { ...state.sessions, [s.id]: s } });
+      break;
+    }
+    case "session.removed":
+      update({ sessions: without(state.sessions, (data as { id: string }).id) });
+      break;
+    case "notify":
+      for (const h of noticeHandlers) h(data as Notice);
+      break;
   }
 }
 
@@ -73,21 +215,21 @@ export async function startStore() {
   if (started || !isTauri) return;
   started = true;
   await onConnection((connection) => {
-    update({ connection });
-    if (connection.state === "connected") void refetch();
-  });
-  await onResync(() => void refetch());
-  await onDaemonEvent((event) => {
-    if (event.topic === "settings.changed") {
-      const { key, value } = event.data as unknown as SettingsChanged;
-      const settings = { ...state.settings };
-      if (value === null) delete settings[key];
-      else settings[key] = value as JsonValue;
-      update({ settings });
+    if (connection.state === "connected") {
+      update({ connection, epoch: state.epoch + 1 });
+      void refetchAll();
+    } else {
+      update({ connection });
     }
   });
+  await onResync(() => void refetchAll());
+  await onDaemonEvent((event) => applyEvent(event.topic, event.data));
   // The bridge may have connected before we subscribed.
   const connection = await connectionState();
-  update({ connection });
-  if (connection.state === "connected") await refetch();
+  if (connection.state === "connected") {
+    update({ connection, epoch: state.epoch + 1 });
+    await refetchAll();
+  } else {
+    update({ connection });
+  }
 }

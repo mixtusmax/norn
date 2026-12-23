@@ -12,6 +12,8 @@ use crate::ClientError;
 
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// How long to wait for a lock-holding daemon's socket before retrying.
+const RETRY_AFTER: Duration = Duration::from_millis(300);
 /// nornd's exit code when another instance holds the lock.
 const EXIT_ALREADY_RUNNING: i32 = 3;
 
@@ -37,7 +39,47 @@ pub async fn ensure_daemon(paths: &NornPaths, binary: Option<&Path>) -> Result<D
     };
     tracing::info!(binary = %binary.display(), "starting nornd");
 
-    let mut cmd = Command::new(&binary);
+    let mut child = spawn_daemon(&binary, paths)?;
+    let deadline = Instant::now() + START_TIMEOUT;
+    // When nornd says another instance holds the lock, that instance is
+    // either starting (its socket appears soon) or shutting down (its socket
+    // is already gone and the lock is released in a moment). After a short
+    // grace period without a socket, assume the latter and try again.
+    let mut lock_busy_since: Option<Instant> = None;
+    loop {
+        if is_listening(paths).await {
+            // Reap the child whenever it exits so it never lingers as a zombie.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Ok(DaemonStart::Started);
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            if status.code() != Some(EXIT_ALREADY_RUNNING) {
+                return Err(ClientError::Spawn(format!(
+                    "nornd exited with {status}; see logs in {}",
+                    paths.log_dir.display()
+                )));
+            }
+            let since = *lock_busy_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= RETRY_AFTER {
+                child = spawn_daemon(&binary, paths)?;
+                lock_busy_since = None;
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err(ClientError::Spawn(format!(
+                "nornd did not open {} within {}s",
+                paths.socket().display(),
+                START_TIMEOUT.as_secs()
+            )));
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+fn spawn_daemon(binary: &Path, paths: &NornPaths) -> Result<std::process::Child, ClientError> {
+    let mut cmd = Command::new(binary);
     // Pass our paths explicitly so the daemon listens exactly where we look.
     cmd.arg("--data-dir")
         .arg(&paths.data_dir)
@@ -59,38 +101,8 @@ pub async fn ensure_daemon(paths: &NornPaths, binary: Option<&Path>) -> Result<D
             Ok(())
         });
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| ClientError::Spawn(format!("{}: {e}", binary.display())))?;
-
-    let deadline = Instant::now() + START_TIMEOUT;
-    loop {
-        if is_listening(paths).await {
-            // Reap the child whenever it exits so it never lingers as a zombie.
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
-            return Ok(DaemonStart::Started);
-        }
-        // Exit code EXIT_ALREADY_RUNNING means another client won the race;
-        // keep waiting for that daemon's socket.
-        if let Ok(Some(status)) = child.try_wait()
-            && status.code() != Some(EXIT_ALREADY_RUNNING)
-        {
-            return Err(ClientError::Spawn(format!(
-                "nornd exited with {status}; see logs in {}",
-                paths.log_dir.display()
-            )));
-        }
-        if Instant::now() >= deadline {
-            return Err(ClientError::Spawn(format!(
-                "nornd did not open {} within {}s",
-                paths.socket().display(),
-                START_TIMEOUT.as_secs()
-            )));
-        }
-        tokio::time::sleep(POLL_INTERVAL).await;
-    }
+    cmd.spawn()
+        .map_err(|e| ClientError::Spawn(format!("{}: {e}", binary.display())))
 }
 
 async fn is_listening(paths: &NornPaths) -> bool {

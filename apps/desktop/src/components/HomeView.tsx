@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { useT } from "../i18n";
+import { addProject } from "../lib/actions";
 import { useStore } from "../lib/store";
 import { ConnectionDot } from "./StatusBar";
+import { Button, Icon } from "./ui";
 
 function formatUptime(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -36,6 +38,8 @@ function Row({ label, value, mono = false }: { label: string; value: string; mon
 export function HomeView() {
   const t = useT();
   const conn = useStore((s) => s.connection);
+  const agents = useStore((s) => s.agents);
+  const hasProjects = useStore((s) => Object.keys(s.projects).length > 0);
   const now = useNow();
 
   return (
@@ -71,13 +75,33 @@ export function HomeView() {
         )}
       </section>
 
-      <section>
-        <h2 className="font-medium">{t("home.tryTitle")}</h2>
-        <p className="mt-1.5 leading-relaxed text-muted">{t("home.tryBody")}</p>
-        <pre className="selectable mt-3 rounded-md border border-line bg-raised px-3 py-2.5 font-mono text-[12px]">
-          norn settings set ui.theme light{"\n"}norn settings set ui.theme dark
-        </pre>
-      </section>
+      {!hasProjects && conn.state === "connected" && (
+        <section className="flex items-center gap-4 rounded-lg border border-dashed border-line px-5 py-4">
+          <p className="flex-1 leading-relaxed text-muted">{t("home.getStarted")}</p>
+          <Button variant="primary" onClick={() => void addProject()}>
+            {Icon.folder}
+            {t("sidebar.addProject")}
+          </Button>
+        </section>
+      )}
+
+      {agents.length > 0 && (
+        <section className="rounded-lg border border-line bg-panel">
+          <div className="border-b border-line px-4 py-2.5 font-medium">{t("home.agents")}</div>
+          <ul className="divide-y divide-line">
+            {agents.map((a) => (
+              <li key={a.kind} className="flex items-center gap-3 px-4 py-2.5">
+                <span className={`size-2 rounded-full ${a.installed ? "bg-ok" : "border border-muted/60"}`} aria-hidden />
+                <span className="w-28 font-medium">{a.displayName}</span>
+                <span className="selectable min-w-0 flex-1 truncate text-[12px] text-muted" title={a.path ?? undefined}>
+                  {a.installed ? (a.version ?? a.path) : t("home.agentMissing")}
+                </span>
+                {a.statusHooks && a.installed && <span className="text-[11px] text-muted">{t("home.hooksOn")}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

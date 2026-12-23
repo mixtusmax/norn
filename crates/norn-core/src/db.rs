@@ -6,14 +6,53 @@ use std::sync::{Mutex, MutexGuard};
 use rusqlite::{Connection, OptionalExtension};
 
 /// Ordered migrations. Never edit an applied entry; append a new one.
-const MIGRATIONS: &[(u32, &str)] = &[(
-    1,
-    "CREATE TABLE setting (
-        key        TEXT PRIMARY KEY,
-        value_json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL
-    );",
-)];
+const MIGRATIONS: &[(u32, &str)] = &[
+    (
+        1,
+        "CREATE TABLE setting (
+            key        TEXT PRIMARY KEY,
+            value_json TEXT NOT NULL,
+            updated_at INTEGER NOT NULL
+        );",
+    ),
+    (
+        2,
+        "CREATE TABLE project (
+            id             TEXT PRIMARY KEY,
+            name           TEXT NOT NULL,
+            root_path      TEXT NOT NULL UNIQUE,
+            is_git         INTEGER NOT NULL,
+            default_branch TEXT,
+            created_at     INTEGER NOT NULL
+        );
+        CREATE TABLE workspace (
+            id         TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+            name       TEXT NOT NULL,
+            path       TEXT NOT NULL UNIQUE,
+            kind       TEXT NOT NULL CHECK (kind IN ('main', 'worktree')),
+            branch     TEXT,
+            base_ref   TEXT,
+            state      TEXT NOT NULL CHECK (state IN ('active', 'archived')),
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX workspace_project ON workspace(project_id);
+        CREATE TABLE session (
+            id                TEXT PRIMARY KEY,
+            workspace_id      TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+            agent             TEXT NOT NULL,
+            title             TEXT NOT NULL,
+            status            TEXT NOT NULL,
+            status_source     TEXT NOT NULL,
+            status_detail     TEXT,
+            agent_session_ref TEXT,
+            exit_code         INTEGER,
+            created_at        INTEGER NOT NULL,
+            ended_at          INTEGER
+        );
+        CREATE INDEX session_workspace ON session(workspace_id);",
+    ),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

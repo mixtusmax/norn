@@ -15,8 +15,10 @@ norn-protocol.workspace = true
 norn-client.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
 clap.workspace = true
+crossterm = "0.29"
+bytes.workspace = true
 
 [lints]
 workspace = true
