@@ -2,6 +2,8 @@
 // Fakes the Tauri host and the daemon with sample data so the UI can be
 // checked without running the app. Never active in production builds.
 
+import type { ConfigBackup, ModelPrice, Profile, Provider, ProviderPreset } from "../lib/norn";
+
 type Callback = (payload: unknown) => void;
 
 interface MockWindow {
@@ -69,6 +71,57 @@ const agents = [
   { kind: "shell", displayName: "Shell", installed: true, path: "/usr/bin/zsh", version: null, statusHooks: false },
 ];
 const settings: Record<string, unknown> = {};
+
+const presets: ProviderPreset[] = [
+  { id: "claude-official-account", name: "Claude Official Account (OAuth)", nameZh: "Claude 官方订阅账号", category: "official", apiStyle: "anthropic", authStyle: "official-oauth", baseUrl: "https://api.anthropic.com", models: ["claude-opus-4-6", "claude-sonnet-4-5"], supportedAgents: ["claude-code"], notes: "Isolated Claude OAuth", notesZh: "独立 Claude 官方订阅账号" },
+  { id: "codex-official-account", name: "Codex Official Account (OAuth)", nameZh: "Codex 官方订阅账号", category: "official", apiStyle: "openai-responses", authStyle: "official-oauth", baseUrl: "https://api.openai.com/v1", models: ["gpt-5.3-codex", "o3"], supportedAgents: ["codex"], notes: "Isolated Codex OAuth", notesZh: "独立 Codex 官方订阅账号" },
+  { id: "anthropic-official", name: "Anthropic (Official)", nameZh: "Anthropic 官方", category: "official", apiStyle: "anthropic", authStyle: "anthropic-api-key", baseUrl: "https://api.anthropic.com", models: ["claude-opus-4-6", "claude-sonnet-4-5"], supportedAgents: ["claude-code"], notes: "Official API", notesZh: "Anthropic 官方 API" },
+  { id: "anthropic-relay", name: "Anthropic Relay (Custom)", nameZh: "Anthropic 兼容中转站", category: "relay", apiStyle: "anthropic", authStyle: "anthropic-auth-token", baseUrl: "", models: ["claude-sonnet-4-5", "claude-opus-4-6"], supportedAgents: ["claude-code"], notes: "Custom relay", notesZh: "填写中转站地址和令牌" },
+  { id: "openai-official", name: "OpenAI (Official)", nameZh: "OpenAI 官方", category: "official", apiStyle: "openai-responses", authStyle: "bearer", baseUrl: "https://api.openai.com/v1", models: ["gpt-5.3-codex", "o3"], supportedAgents: ["codex"], notes: "Official API", notesZh: "OpenAI 官方 API" },
+  { id: "openai-responses-relay", name: "OpenAI Responses Relay", nameZh: "OpenAI Responses 中转站", category: "relay", apiStyle: "openai-responses", authStyle: "bearer", baseUrl: "", models: ["gpt-5.3-codex", "gpt-5.2-codex"], supportedAgents: ["codex"], notes: "Custom Codex relay", notesZh: "Codex 中转站" },
+];
+
+const providers: Provider[] = [
+  { id: "PRV_OA1", name: "Claude Official (Personal)", presetId: "claude-official-account", apiStyle: "anthropic", authStyle: "official-oauth", baseUrl: "https://api.anthropic.com", hasKey: false, keyHint: null, accountDir: "/home/you/.local/share/norn/accounts/claude-code/PRV_OA1", accountLoggedIn: true, accountLabel: "alice@example.com", models: ["claude-opus-4-6", "claude-sonnet-4-5"], defaultModel: "claude-opus-4-6", balanceQuery: null, createdAtMs: now - 60 * min, updatedAtMs: now - 60 * min },
+  { id: "PRV_OA2", name: "Claude Official (Work)", presetId: "claude-official-account", apiStyle: "anthropic", authStyle: "official-oauth", baseUrl: "https://api.anthropic.com", hasKey: false, keyHint: null, accountDir: "/home/you/.local/share/norn/accounts/claude-code/PRV_OA2", accountLoggedIn: true, accountLabel: "alice@company.example", models: ["claude-sonnet-4-5", "claude-opus-4-6"], defaultModel: "claude-sonnet-4-5", balanceQuery: null, createdAtMs: now - 55 * min, updatedAtMs: now - 55 * min },
+  { id: "PRV1", name: "Relay A (Claude)", presetId: "anthropic-relay", apiStyle: "anthropic", authStyle: "anthropic-auth-token", baseUrl: "https://relay-a.example", hasKey: true, keyHint: "sk-rel...a1b2", accountLoggedIn: false, models: ["claude-sonnet-4-5", "claude-opus-4-6"], defaultModel: "claude-sonnet-4-5", balanceQuery: { url: "https://relay-a.example/v1/balance", jsonPath: "data.available", unit: "USD" }, createdAtMs: now - 50 * min, updatedAtMs: now - 50 * min },
+  { id: "PRV2", name: "Relay B (Claude)", presetId: "anthropic-relay", apiStyle: "anthropic", authStyle: "anthropic-auth-token", baseUrl: "https://relay-b.example", hasKey: true, keyHint: "sk-rel...c3d4", accountLoggedIn: false, models: ["claude-opus-4-6", "claude-sonnet-4-5"], defaultModel: "claude-opus-4-6", balanceQuery: null, createdAtMs: now - 40 * min, updatedAtMs: now - 40 * min },
+  { id: "PRV3", name: "Codex Official (Plus)", presetId: "codex-official-account", apiStyle: "openai-responses", authStyle: "official-oauth", baseUrl: "https://api.openai.com/v1", hasKey: false, keyHint: null, accountDir: "/home/you/.local/share/norn/accounts/codex/PRV3", accountLoggedIn: true, accountLabel: "alice@example.com", models: ["gpt-5.3-codex", "o3"], defaultModel: "gpt-5.3-codex", balanceQuery: null, createdAtMs: now - 40 * min, updatedAtMs: now - 40 * min },
+];
+
+const profiles: Profile[] = [
+  { id: "PROF1", name: "Work Relay A", mapping: { "claude-code": { providerId: "PRV1", model: "claude-sonnet-4-5" }, codex: { providerId: "PRV3", model: "gpt-5.3-codex" } }, isActive: true, createdAtMs: now - 30 * min, updatedAtMs: now - 10 * min },
+  { id: "PROF2", name: "Backup Relay B", mapping: { "claude-code": { providerId: "PRV2", model: "claude-opus-4-6" } }, isActive: false, createdAtMs: now - 20 * min, updatedAtMs: now - 20 * min },
+];
+
+const backups: ConfigBackup[] = [
+  { id: "BAK1", agent: "claude-code", targetPath: "/home/you/.claude/settings.json", existed: true, sha256: "deadbeef", sizeBytes: 248, reason: 'apply profile "Work Relay A"', createdAtMs: now - 10 * min, content: '{\n  // Personal settings\n  "env": {\n    "DISABLE_AUTOUPDATER": "1"\n  }\n}\n' },
+  { id: "BAK2", agent: "codex", targetPath: "/home/you/.codex/config.toml", existed: true, sha256: "cafebabe", sizeBytes: 180, reason: 'apply profile "Work Relay A"', createdAtMs: now - 10 * min, content: '# Codex settings\nsandbox_mode = "workspace-write"\n' },
+];
+
+const usage = {
+  todayCostMicros: 1_845_000,
+  todayTokens: 325_400,
+  periodDays: 7,
+  periodCostMicros: 12_430_000,
+  periodTokens: 2_410_000,
+  byAgent: [
+    { key: "claude-code", inputTokens: 820_000, outputTokens: 240_000, cacheReadTokens: 980_000, cacheWriteTokens: 110_000, costMicros: 8_910_000, requests: 94 },
+    { key: "codex", inputTokens: 180_000, outputTokens: 80_000, cacheReadTokens: 0, cacheWriteTokens: 0, costMicros: 3_520_000, requests: 41 },
+  ],
+  byModel: [
+    { key: "claude-sonnet-4-5", inputTokens: 820_000, outputTokens: 240_000, cacheReadTokens: 980_000, cacheWriteTokens: 110_000, costMicros: 8_910_000, requests: 94 },
+    { key: "gpt-5.3-codex", inputTokens: 180_000, outputTokens: 80_000, cacheReadTokens: 0, cacheWriteTokens: 0, costMicros: 3_520_000, requests: 41 },
+  ],
+  unpricedModels: [],
+  lastScannedMs: now - 15_000,
+};
+
+let pricing: ModelPrice[] = [
+  { model: "claude-opus-4", inputPerMillion: 15, outputPerMillion: 75, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75 },
+  { model: "claude-sonnet-4", inputPerMillion: 3, outputPerMillion: 15, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 },
+  { model: "gpt-5", inputPerMillion: 1.25, outputPerMillion: 10, cacheReadPerMillion: 0.125, cacheWritePerMillion: 0 },
+];
 
 const screens: Record<string, string> = {
   "claude-code": [
@@ -161,6 +214,115 @@ export function installMock() {
         emit("norn://event", { seq: 0, topic: "session.removed", data: { id: params.id } });
         return null;
       }
+      case "provider.presets":
+        return presets;
+      case "provider.list":
+        return providers;
+      case "provider.save": {
+        const id = (params.id as string | undefined) ?? `PRV${nextTerminal++}`;
+        const existingIdx = providers.findIndex((p) => p.id === id);
+        const existing = existingIdx >= 0 ? providers[existingIdx] : undefined;
+        const rec: Provider = {
+          id,
+          name: params.name as string,
+          presetId: (params.presetId as string | undefined) ?? null,
+          apiStyle: params.apiStyle as Provider["apiStyle"],
+          authStyle: params.authStyle as Provider["authStyle"],
+          baseUrl: (params.baseUrl as string) ?? "",
+          hasKey: Boolean(params.apiKey) || Boolean(existing?.hasKey && !params.clearKey),
+          keyHint: params.apiKey ? "sk-new...9999" : !params.clearKey ? (existing?.keyHint ?? null) : null,
+          accountLoggedIn: existing?.accountLoggedIn ?? false,
+          ...(existing?.accountDir ? { accountDir: existing.accountDir } : {}),
+          ...(existing?.accountLabel ? { accountLabel: existing.accountLabel } : {}),
+          models: (params.models as string[]) ?? [],
+          defaultModel: (params.defaultModel as string | undefined) ?? null,
+          balanceQuery: (params.balanceQuery as Provider["balanceQuery"]) ?? null,
+          createdAtMs: existing?.createdAtMs ?? now,
+          updatedAtMs: now,
+        };
+        if (existingIdx >= 0) providers[existingIdx] = rec;
+        else providers.push(rec);
+        emit("norn://event", { seq: 0, topic: "provider.changed", data: rec });
+        return rec;
+      }
+      case "provider.delete": {
+        const i = providers.findIndex((p) => p.id === params.id);
+        if (i >= 0) providers.splice(i, 1);
+        emit("norn://event", { seq: 0, topic: "provider.removed", data: { id: params.id } });
+        return null;
+      }
+      case "provider.test":
+        return { ok: true, latencyMs: 142, httpStatus: 200, model: (params.model as string) || "claude-sonnet-4-5", message: "OK (142 ms)" };
+      case "provider.balance":
+        return { ok: true, rawValue: 42.5, formatted: "$42.50", unit: "USD", message: "$42.50", checkedAtMs: now };
+      case "provider.login":
+        return { terminalId: 10, accountDir: "/home/you/.local/share/norn/accounts/claude-code/mock", command: "claude auth login" };
+      case "provider.importAccount": {
+        const p = providers.find((x) => x.id === params.id);
+        if (p) {
+          p.accountLoggedIn = true;
+          p.accountLabel = "imported@example.com";
+          emit("norn://event", { seq: 0, topic: "provider.changed", data: { ...p } });
+        }
+        return p;
+      }
+      case "provider.logout": {
+        const p = providers.find((x) => x.id === params.id);
+        if (p) {
+          p.accountLoggedIn = false;
+          delete p.accountLabel;
+          emit("norn://event", { seq: 0, topic: "provider.changed", data: { ...p } });
+        }
+        return p;
+      }
+      case "profile.list":
+        return profiles;
+      case "profile.save": {
+        const id = (params.id as string | undefined) ?? `PROF${nextTerminal++}`;
+        const idx = profiles.findIndex((p) => p.id === id);
+        const existing = idx >= 0 ? profiles[idx] : undefined;
+        const rec: Profile = {
+          id,
+          name: params.name as string,
+          mapping: params.mapping as Profile["mapping"],
+          isActive: existing?.isActive ?? false,
+          createdAtMs: existing?.createdAtMs ?? now,
+          updatedAtMs: now,
+        };
+        if (idx >= 0) profiles[idx] = rec;
+        else profiles.push(rec);
+        emit("norn://event", { seq: 0, topic: "profile.changed", data: rec });
+        return rec;
+      }
+      case "profile.delete": {
+        const i = profiles.findIndex((p) => p.id === params.id);
+        if (i >= 0) profiles.splice(i, 1);
+        emit("norn://event", { seq: 0, topic: "profile.removed", data: { id: params.id } });
+        return null;
+      }
+      case "profile.apply": {
+        for (const p of profiles) {
+          p.isActive = p.id === params.id;
+          emit("norn://event", { seq: 0, topic: "profile.changed", data: { ...p } });
+        }
+        return {
+          profileId: params.id,
+          writtenFiles: [{ agent: "claude-code", path: "/home/you/.claude/settings.json", backupId: "BAK1", wrotePlaintextKey: true }],
+          warnings: ["Claude Code reads credentials from /home/you/.claude/settings.json (0600 permissions)."],
+        };
+      }
+      case "backup.list":
+        return backups;
+      case "backup.restore":
+        return { restoredPath: "/home/you/.claude/settings.json", safetyBackupId: "BAK_SAFE" };
+      case "usage.summary":
+      case "usage.refresh":
+        return { ...usage, periodDays: (params.days as number | undefined) ?? 7 };
+      case "pricing.list":
+        return pricing;
+      case "pricing.save":
+        pricing = params.prices as typeof pricing;
+        return pricing;
       default:
         return null;
     }

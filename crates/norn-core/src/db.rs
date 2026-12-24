@@ -52,6 +52,67 @@ const MIGRATIONS: &[(u32, &str)] = &[
         );
         CREATE INDEX session_workspace ON session(workspace_id);",
     ),
+    (
+        3,
+        "ALTER TABLE session ADD COLUMN profile_id TEXT;
+        CREATE TABLE provider (
+            id                 TEXT PRIMARY KEY,
+            name               TEXT NOT NULL UNIQUE,
+            preset_id          TEXT,
+            api_style          TEXT NOT NULL,
+            auth_style         TEXT NOT NULL,
+            base_url           TEXT NOT NULL,
+            secret_ref         TEXT,
+            key_hint           TEXT,
+            models_json        TEXT NOT NULL,
+            default_model      TEXT,
+            balance_query_json TEXT,
+            created_at         INTEGER NOT NULL,
+            updated_at         INTEGER NOT NULL
+        );
+        CREATE TABLE profile (
+            id           TEXT PRIMARY KEY,
+            name         TEXT NOT NULL UNIQUE,
+            mapping_json TEXT NOT NULL,
+            is_active    INTEGER NOT NULL DEFAULT 0,
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        );
+        CREATE TABLE config_backup (
+            id          TEXT PRIMARY KEY,
+            agent       TEXT NOT NULL,
+            target_path TEXT NOT NULL,
+            existed     INTEGER NOT NULL,
+            content     BLOB NOT NULL,
+            sha256      TEXT NOT NULL,
+            reason      TEXT NOT NULL,
+            created_at  INTEGER NOT NULL
+        );
+        CREATE INDEX config_backup_target ON config_backup(target_path, created_at DESC);
+        CREATE TABLE usage_event (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts                 INTEGER NOT NULL,
+            session_id         TEXT,
+            agent              TEXT NOT NULL,
+            provider_id        TEXT,
+            model              TEXT NOT NULL,
+            input_tokens       INTEGER NOT NULL,
+            output_tokens      INTEGER NOT NULL,
+            cache_read_tokens  INTEGER NOT NULL,
+            cache_write_tokens INTEGER NOT NULL,
+            cost_micros        INTEGER NOT NULL,
+            source             TEXT NOT NULL,
+            dedup_key          TEXT NOT NULL UNIQUE
+        );
+        CREATE INDEX usage_event_ts ON usage_event(ts);
+        CREATE TABLE usage_cursor (
+            file_path  TEXT PRIMARY KEY,
+            agent      TEXT NOT NULL,
+            mtime_ms   INTEGER NOT NULL,
+            file_size  INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        );",
+    ),
 ];
 
 #[derive(Debug, thiserror::Error)]

@@ -549,6 +549,12 @@ CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)
 - 预设库、添加和测试供应商、配置方案、Claude Code 和 Codex 的配置写入器、配置备份和恢复。
 - 根据 CLI 的会话记录统计用量，在状态栏显示今日费用。
 - **验收**：在两个中转站之间一键切换，新会话使用新的供应商；用户原有配置中的其他字段和注释完全不变；能从备份恢复。
+- **状态（2026-12-23）：已完成。** 模块设计见 `docs/modules/providers.md`。验收：端到端集成测试 `crates/nornd/tests/providers.rs` 与真实 `norn` / `nornd` 二进制验收均通过——在两个本地模拟中转站之间一键切换 Claude Code 与 Codex，测试连接和自定义余额查询通过，验证原配置文件中的所有注释、hooks、permissions、MCP 和 projects 字段原样保留；验证单会话配置方案（`--profile`）仅通过环境变量和参数注入且不改写磁盘文件；验证一键从备份逐字节恢复原文件；验证密钥不落入 `norn.db`；验证基于 JSONL 会话记录的增量用量统计与自定义价格表重算。
+- 实现与设计不同或做了补充的地方：
+  - **JSON / JSONC 保留注释编辑**：新增 `crates/norn-core/src/jsonc_edit.rs` 自研词法级补丁器，直接替换或插入目标字段的字节区间，原样保留 `//`、`/* */` 注释和排版；Codex 的 `config.toml` 按设计采用 `toml_edit`。
+  - **密钥存储回退**：正常桌面环境优先使用系统钥匙串（`keyring`）；当设置 `NORN_HOME`（隔离开发 / 测试）或运行环境无系统钥匙串服务时，自动回退到 `$DATA/secrets.json`（`0600` 权限），始终不将明文 Key 写入 SQLite。
+  - **用量扫描防阻塞**：增量扫描记录每个 JSONL 文件的 `mtime` 与大小，Codex 解析加入快速关键字预过滤，并在守护进程收到退出信号时于文件间隙立即中断，避免拖慢守护进程退出或重启。
+  - **官方订阅账号与多官方账号无痕切换**：新增 `official-oauth` 认证模式和 `crates/norn-core/src/accounts.rs`，为每个官方账号维护独立隔离目录（`CLAUDE_CONFIG_DIR` / `CODEX_HOME`，软链共享 skills/plugins），支持内嵌终端登录、一键导入本机登录态、多个官方账号与多个中转站同时并行运行，以及全局切换时自动回存已刷新的 OAuth token。
 
 ### M3 审查
 - Diff 视图、逐行批注、发回给 Agent、提交（自动生成说明）、推送、创建 PR。

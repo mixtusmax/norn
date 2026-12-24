@@ -25,6 +25,7 @@ toml = { version = "0.9", default-features = false, features = ["parse", "serde"
 [dev-dependencies]
 norn-client.workspace = true
 tempfile.workspace = true
+chrono.workspace = true
 
 [lints]
 workspace = true

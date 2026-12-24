@@ -16,8 +16,12 @@ import {
   type ConnectionState,
   type JsonValue,
   type Notice,
+  type Profile,
   type Project,
+  type Provider,
+  type ProviderPreset,
   type Session,
+  type UsageSummary,
   type Workspace,
 } from "./norn";
 
@@ -40,6 +44,10 @@ export interface AppState {
   projects: ById<Project>;
   workspaces: ById<Workspace>;
   sessions: ById<Session>;
+  presets: ProviderPreset[];
+  providers: ById<Provider>;
+  profiles: ById<Profile>;
+  usage: UsageSummary | null;
   /** Selected workspace, or null for the overview. */
   selected: string | null;
   layouts: ById<Layout>;
@@ -57,6 +65,10 @@ let state: AppState = {
   projects: {},
   workspaces: {},
   sessions: {},
+  presets: [],
+  providers: {},
+  profiles: {},
+  usage: null,
   selected: localStorage.getItem(SELECTED_KEY),
   layouts: {},
 };
@@ -129,19 +141,34 @@ export async function refreshAgents() {
   update({ agents: await call("agent.list", {}) });
 }
 
+export async function refreshUsage(days = 7) {
+  await call("usage.refresh", {});
+  const usage = await call("usage.summary", { days });
+  update({ usage });
+  return usage;
+}
+
 // ------------------------------------------------------------- sync
 
 async function refetchAll() {
-  const [settings, projects, workspaces, sessions] = await Promise.all([
+  const [settings, projects, workspaces, sessions, presets, providers, profiles, usage] = await Promise.all([
     call("settings.get", {}),
     call("project.list", {}),
     call("workspace.list", { includeArchived: false }),
     call("session.list", {}),
+    call("provider.presets", {}),
+    call("provider.list", {}),
+    call("profile.list", {}),
+    call("usage.summary", { days: 7 }),
   ]);
   const patch: Partial<AppState> = {
     projects: byId(projects),
     workspaces: byId(workspaces),
     sessions: byId(sessions),
+    presets,
+    providers: byId(providers),
+    profiles: byId(profiles),
+    usage,
   };
   if (settings && typeof settings === "object" && !Array.isArray(settings)) patch.settings = settings as Settings;
   if (state.selected && !patch.workspaces?.[state.selected]) {
@@ -201,6 +228,25 @@ function applyEvent(topic: string, data: unknown) {
     }
     case "session.removed":
       update({ sessions: without(state.sessions, (data as { id: string }).id) });
+      break;
+    case "provider.changed": {
+      const p = data as Provider;
+      update({ providers: { ...state.providers, [p.id]: p } });
+      break;
+    }
+    case "provider.removed":
+      update({ providers: without(state.providers, (data as { id: string }).id) });
+      break;
+    case "profile.changed": {
+      const pr = data as Profile;
+      update({ profiles: { ...state.profiles, [pr.id]: pr } });
+      break;
+    }
+    case "profile.removed":
+      update({ profiles: without(state.profiles, (data as { id: string }).id) });
+      break;
+    case "usage.updated":
+      update({ usage: data as UsageSummary });
       break;
     case "notify":
       for (const h of noticeHandlers) h(data as Notice);

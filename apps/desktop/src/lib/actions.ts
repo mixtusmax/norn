@@ -3,7 +3,16 @@
 
 import { confirm, message, open } from "@tauri-apps/plugin-dialog";
 
-import { call, errorMessage, type AgentKind, type Session, type Workspace } from "./norn";
+import {
+  call,
+  errorMessage,
+  type AgentKind,
+  type Profile,
+  type ProfileApplyResult,
+  type Provider,
+  type Session,
+  type Workspace,
+} from "./norn";
 import { selectWorkspace, showSession } from "./store";
 
 export async function reportError(err: unknown) {
@@ -60,7 +69,12 @@ export async function deleteWorkspace(w: Workspace, question: string, dirtyQuest
   }
 }
 
-export async function startSession(workspaceId: string, agent: AgentKind, resumeSessionId?: string) {
+export async function startSession(
+  workspaceId: string,
+  agent: AgentKind,
+  resumeSessionId?: string,
+  profileId?: string,
+) {
   try {
     const session = await call("session.start", {
       workspaceId,
@@ -68,10 +82,42 @@ export async function startSession(workspaceId: string, agent: AgentKind, resume
       cols: 120,
       rows: 32,
       ...(resumeSessionId ? { resumeSessionId } : {}),
+      ...(profileId ? { profileId } : {}),
     });
     showSession(session);
   } catch (err) {
     await reportError(err);
+  }
+}
+
+export async function applyProfile(profile: Profile): Promise<ProfileApplyResult | null> {
+  try {
+    return await call("profile.apply", { id: profile.id });
+  } catch (err) {
+    await reportError(err);
+    return null;
+  }
+}
+
+export async function deleteProvider(provider: Provider, question: string): Promise<boolean> {
+  if (!(await confirm(question, { title: "Norn", kind: "warning" }))) return false;
+  try {
+    await call("provider.delete", { id: provider.id });
+    return true;
+  } catch (err) {
+    await reportError(err);
+    return false;
+  }
+}
+
+export async function deleteProfile(profile: Profile, question: string): Promise<boolean> {
+  if (!(await confirm(question, { title: "Norn", kind: "warning" }))) return false;
+  try {
+    await call("profile.delete", { id: profile.id });
+    return true;
+  } catch (err) {
+    await reportError(err);
+    return false;
   }
 }
 

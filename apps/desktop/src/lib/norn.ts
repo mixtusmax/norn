@@ -6,12 +6,34 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ConnectionState } from "../generated/desktop/ConnectionState";
 import type { AgentInfo } from "../generated/protocol/AgentInfo";
 import type { AgentKind } from "../generated/protocol/AgentKind";
+import type { ApiStyle } from "../generated/protocol/ApiStyle";
+import type { AppliedFile } from "../generated/protocol/AppliedFile";
+import type { AuthStyle } from "../generated/protocol/AuthStyle";
+import type { BackupListParams } from "../generated/protocol/BackupListParams";
+import type { BackupRestoreResult } from "../generated/protocol/BackupRestoreResult";
+import type { BalanceQuery } from "../generated/protocol/BalanceQuery";
+import type { ConfigBackup } from "../generated/protocol/ConfigBackup";
 import type { DaemonInfo } from "../generated/protocol/DaemonInfo";
 import type { Event as DaemonEvent } from "../generated/protocol/Event";
 import type { IdParams } from "../generated/protocol/IdParams";
+import type { ModelPrice } from "../generated/protocol/ModelPrice";
 import type { Notice } from "../generated/protocol/Notice";
+import type { PresetCategory } from "../generated/protocol/PresetCategory";
+import type { PricingSaveParams } from "../generated/protocol/PricingSaveParams";
+import type { Profile } from "../generated/protocol/Profile";
+import type { ProfileApplyResult } from "../generated/protocol/ProfileApplyResult";
+import type { ProfileEntry } from "../generated/protocol/ProfileEntry";
+import type { ProfileSaveParams } from "../generated/protocol/ProfileSaveParams";
 import type { Project } from "../generated/protocol/Project";
 import type { ProjectAddParams } from "../generated/protocol/ProjectAddParams";
+import type { Provider } from "../generated/protocol/Provider";
+import type { ProviderBalanceResult } from "../generated/protocol/ProviderBalanceResult";
+import type { ProviderLoginParams } from "../generated/protocol/ProviderLoginParams";
+import type { ProviderLoginResult } from "../generated/protocol/ProviderLoginResult";
+import type { ProviderPreset } from "../generated/protocol/ProviderPreset";
+import type { ProviderSaveParams } from "../generated/protocol/ProviderSaveParams";
+import type { ProviderTestParams } from "../generated/protocol/ProviderTestParams";
+import type { ProviderTestResult } from "../generated/protocol/ProviderTestResult";
 import type { Session } from "../generated/protocol/Session";
 import type { SessionListParams } from "../generated/protocol/SessionListParams";
 import type { SessionRenameParams } from "../generated/protocol/SessionRenameParams";
@@ -21,6 +43,9 @@ import type { SettingsGetParams } from "../generated/protocol/SettingsGetParams"
 import type { SettingsSetParams } from "../generated/protocol/SettingsSetParams";
 import type { TerminalAttachResult } from "../generated/protocol/TerminalAttachResult";
 import type { TerminalResizeParams } from "../generated/protocol/TerminalResizeParams";
+import type { UsageBreakdown } from "../generated/protocol/UsageBreakdown";
+import type { UsageSummary } from "../generated/protocol/UsageSummary";
+import type { UsageSummaryParams } from "../generated/protocol/UsageSummaryParams";
 import type { Workspace } from "../generated/protocol/Workspace";
 import type { WorkspaceCreateParams } from "../generated/protocol/WorkspaceCreateParams";
 import type { WorkspaceDeleteParams } from "../generated/protocol/WorkspaceDeleteParams";
@@ -30,14 +55,32 @@ import type { JsonValue } from "../generated/serde_json/JsonValue";
 export type {
   AgentInfo,
   AgentKind,
+  ApiStyle,
+  AppliedFile,
+  AuthStyle,
+  BackupRestoreResult,
+  BalanceQuery,
+  ConfigBackup,
   ConnectionState,
   DaemonEvent,
   DaemonInfo,
   JsonValue,
+  ModelPrice,
   Notice,
+  PresetCategory,
+  Profile,
+  ProfileApplyResult,
+  ProfileEntry,
   Project,
+  Provider,
+  ProviderBalanceResult,
+  ProviderLoginResult,
+  ProviderPreset,
+  ProviderTestResult,
   Session,
   SessionStatus,
+  UsageBreakdown,
+  UsageSummary,
   Workspace,
 };
 
@@ -64,6 +107,25 @@ interface Methods {
   "session.rename": [SessionRenameParams, null];
   "session.remove": [IdParams, null];
   "terminal.resize": [TerminalResizeParams, null];
+  "provider.presets": [Empty, ProviderPreset[]];
+  "provider.list": [Empty, Provider[]];
+  "provider.save": [ProviderSaveParams, Provider];
+  "provider.delete": [IdParams, null];
+  "provider.test": [ProviderTestParams, ProviderTestResult];
+  "provider.balance": [IdParams, ProviderBalanceResult];
+  "provider.login": [ProviderLoginParams, ProviderLoginResult];
+  "provider.importAccount": [IdParams, Provider];
+  "provider.logout": [IdParams, Provider];
+  "profile.list": [Empty, Profile[]];
+  "profile.save": [ProfileSaveParams, Profile];
+  "profile.delete": [IdParams, null];
+  "profile.apply": [IdParams, ProfileApplyResult];
+  "backup.list": [BackupListParams, ConfigBackup[]];
+  "backup.restore": [IdParams, BackupRestoreResult];
+  "usage.summary": [UsageSummaryParams, UsageSummary];
+  "usage.refresh": [Empty, UsageSummary];
+  "pricing.list": [Empty, ModelPrice[]];
+  "pricing.save": [PricingSaveParams, ModelPrice[]];
 }
 
 export function call<M extends keyof Methods>(method: M, params: Methods[M][0]): Promise<Methods[M][1]> {

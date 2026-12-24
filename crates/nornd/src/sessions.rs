@@ -120,7 +120,7 @@ impl Daemon {
         let base_env = self.base_env().await;
         let override_key = format!("agents.{}.path", p.agent.as_str());
         let binary_override = self.db.setting(&override_key).ok().flatten();
-        let launch = agents::launch(&LaunchInput {
+        let mut launch = agents::launch(&LaunchInput {
             kind: p.agent,
             env: base_env,
             binary_override: binary_override.as_ref().and_then(|v| v.as_str()),
@@ -129,6 +129,18 @@ impl Daemon {
             norn_bin: self.norn_bin.as_deref(),
         })
         .map_err(RpcError::failed)?;
+
+        let session_ov = self.resolve_session_override(p.profile_id.as_deref(), p.agent).await?;
+        if let Some(ref ov) = session_ov {
+            if p.agent == AgentKind::Codex {
+                // Codex `-c` overrides must appear before `resume <id>`.
+                let mut combined = ov.extra_args.clone();
+                combined.extend(launch.args);
+                launch.args = combined;
+            } else {
+                launch.args.extend(ov.extra_args.clone());
+            }
+        }
 
         let existing = self.db.sessions(Some(&ws.id)).map_err(db_error)?;
         let title = p.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| {
@@ -156,6 +168,7 @@ impl Daemon {
             status_detail: None,
             terminal_id: None,
             agent_session_ref: resume_ref.clone(),
+            profile_id: p.profile_id.clone(),
             exit_code: None,
             created_at_ms: norn_core::now_ms(),
             ended_at_ms: None,
@@ -175,6 +188,12 @@ impl Daemon {
             ),
         ]);
         env.extend(launch.env);
+        if let Some(ov) = session_ov {
+            env.retain(|(k, _)| !ov.remove_env.contains(k));
+            let extra_keys: Vec<String> = ov.extra_env.iter().map(|(k, _)| k.clone()).collect();
+            env.retain(|(k, _)| !extra_keys.contains(k));
+            env.extend(ov.extra_env);
+        }
         env.retain(|(k, _)| k != "TERM_PROGRAM_VERSION");
 
         self.db.insert_session(&session).map_err(db_error)?;
@@ -244,6 +263,9 @@ impl Daemon {
     }
 
     pub fn on_terminal_exit(&self, terminal_id: u64, code: Option<i32>) {
+        if self.on_login_terminal_exit(terminal_id) {
+            return;
+        }
         let Some((id, live)) = self.live.session_of(terminal_id) else {
             return;
         };

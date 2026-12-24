@@ -9,6 +9,7 @@ pub mod frame;
 pub mod message;
 pub mod model;
 pub mod paths;
+pub mod providers;
 
 pub use frame::{Frame, FrameError, read_frame, write_frame};
 pub use message::{Message, RpcError};

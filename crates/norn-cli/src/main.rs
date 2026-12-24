@@ -6,6 +6,8 @@ mod attach;
 mod hook;
 #[cfg(unix)]
 mod pick;
+#[cfg(unix)]
+mod providers;
 
 #[cfg(not(unix))]
 fn main() {
@@ -44,7 +46,7 @@ mod cli {
     use norn_protocol::paths::NornPaths;
     use serde_json::{Value, json};
 
-    use crate::{attach, hook, pick};
+    use crate::{attach, hook, pick, providers};
 
     #[derive(Parser)]
     #[command(name = "norn", version, about = "Norn: run and manage AI coding agents")]
@@ -71,6 +73,9 @@ mod cli {
             workspace: Option<String>,
             #[arg(short, long)]
             title: Option<String>,
+            /// Use a specific provider profile for this session only (does not edit global configs).
+            #[arg(long)]
+            profile: Option<String>,
             /// Do not attach after starting.
             #[arg(short, long)]
             detach: bool,
@@ -107,6 +112,30 @@ mod cli {
         Settings {
             #[command(subcommand)]
             action: SettingsAction,
+        },
+        /// Manage model API providers and relays.
+        Provider {
+            #[command(subcommand)]
+            action: providers::ProviderAction,
+        },
+        /// Manage and switch provider profiles.
+        Profile {
+            #[command(subcommand)]
+            action: providers::ProfileAction,
+        },
+        /// View and restore automatic CLI config backups.
+        Backup {
+            #[command(subcommand)]
+            action: providers::BackupAction,
+        },
+        /// Show token usage and estimated cost from CLI transcripts.
+        Usage {
+            /// Number of days to summarize (default 7).
+            #[arg(long, default_value_t = 7)]
+            days: u32,
+            /// Rescan transcripts now before summarizing.
+            #[arg(short, long)]
+            refresh: bool,
         },
         /// Print events as they happen (Ctrl+C to stop).
         Events {
@@ -207,6 +236,7 @@ mod cli {
                 agent,
                 workspace,
                 title,
+                profile,
                 detach,
                 command,
             } => {
@@ -217,6 +247,15 @@ mod cli {
                 if !command.is_empty() && agent != AgentKind::Shell {
                     bail!("a command can only be given with --agent shell");
                 }
+                let profile_id = match profile {
+                    Some(q) => {
+                        let list: Vec<norn_protocol::providers::Profile> = client
+                            .call(norn_protocol::providers::methods::PROFILE_LIST, json!({}))
+                            .await?;
+                        Some(providers::pick_profile(&list, &q)?.id.clone())
+                    }
+                    None => None,
+                };
                 let (cols, rows) = crossterm::terminal::size().unwrap_or((120, 32));
                 let session: Session = client
                     .call(
@@ -227,6 +266,7 @@ mod cli {
                             title,
                             command: (!command.is_empty()).then(|| command.join(" ")),
                             resume_session_id: None,
+                            profile_id,
                             cols,
                             rows,
                         },
@@ -392,6 +432,22 @@ mod cli {
                         let _: Value = client.call(base::SETTINGS_SET, p).await?;
                     }
                 }
+            }
+            Command::Provider { action } => {
+                let client = start_and_connect(&paths).await?.0;
+                providers::run_provider(&client, action).await?;
+            }
+            Command::Profile { action } => {
+                let client = start_and_connect(&paths).await?.0;
+                providers::run_profile(&client, action).await?;
+            }
+            Command::Backup { action } => {
+                let client = start_and_connect(&paths).await?.0;
+                providers::run_backup(&client, action).await?;
+            }
+            Command::Usage { days, refresh } => {
+                let client = start_and_connect(&paths).await?.0;
+                providers::run_usage(&client, days, refresh).await?;
             }
             Command::Events { topics } => {
                 let (client, mut events) = start_and_connect(&paths).await?;

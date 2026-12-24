@@ -9,4 +9,8 @@ command?: string,
 /**
  * Resume the agent conversation of this earlier (ended) Norn session.
  */
-resumeSessionId?: string, cols: number, rows: number, };
+resumeSessionId?: string, 
+/**
+ * Optional per-session profile override (env/CLI args only; global files stay untouched).
+ */
+profileId?: string, cols: number, rows: number, };

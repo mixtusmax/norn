@@ -15,4 +15,8 @@ terminalId: number | null,
 /**
  * The agent CLI's own session id, used to resume it.
  */
-agentSessionRef: string | null, exitCode: number | null, createdAtMs: number, endedAtMs: number | null, };
+agentSessionRef: string | null, 
+/**
+ * Optional per-session profile override (does not alter global CLI configs).
+ */
+profileId?: string, exitCode: number | null, createdAtMs: number, endedAtMs: number | null, };

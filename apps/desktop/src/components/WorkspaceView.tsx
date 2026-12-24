@@ -220,7 +220,10 @@ const AGENT_ORDER: AgentKind[] = ["claude-code", "codex", "shell"];
 function NewSessionMenu({ workspaceId }: { workspaceId: string }) {
   const t = useT();
   const agents = useStore((s) => s.agents);
+  const profilesMap = useStore((s) => s.profiles);
+  const profiles = useMemo(() => Object.values(profilesMap), [profilesMap]);
   const [open, setOpen] = useState(false);
+  const [profileOverride, setProfileOverride] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -235,7 +238,7 @@ function NewSessionMenu({ workspaceId }: { workspaceId: string }) {
         {t("session.new")}
       </Button>
       {open && (
-        <div className="absolute right-0 top-9 z-20 w-56 rounded-md border border-line bg-panel p-1 shadow-lg">
+        <div className="absolute right-0 top-9 z-20 w-64 rounded-md border border-line bg-panel p-1 shadow-lg">
           {AGENT_ORDER.map((kind) => {
             const info = agents.find((a) => a.kind === kind);
             const installed = info?.installed ?? kind === "shell";
@@ -246,7 +249,12 @@ function NewSessionMenu({ workspaceId }: { workspaceId: string }) {
                 disabled={!installed}
                 onClick={() => {
                   setOpen(false);
-                  void startSession(workspaceId, kind);
+                  void startSession(
+                    workspaceId,
+                    kind,
+                    undefined,
+                    kind !== "shell" && profileOverride ? profileOverride : undefined,
+                  );
                 }}
                 className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left hover:bg-raised disabled:opacity-50 disabled:hover:bg-transparent"
               >
@@ -255,6 +263,25 @@ function NewSessionMenu({ workspaceId }: { workspaceId: string }) {
               </button>
             );
           })}
+          {profiles.length > 0 && (
+            <div className="mt-1 border-t border-line px-2 py-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[10.5px] text-muted">{t("session.profileOverride")}</span>
+                <select
+                  value={profileOverride}
+                  onChange={(e) => setProfileOverride(e.target.value)}
+                  className="h-7 rounded border border-line bg-bg px-1.5 text-[11.5px] outline-none focus:border-accent"
+                >
+                  <option value="">{t("session.profileGlobal")}</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
         </div>
       )}
     </div>

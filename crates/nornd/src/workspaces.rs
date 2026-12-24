@@ -215,6 +215,7 @@ impl Daemon {
                     title: Some("Setup".to_owned()),
                     command: Some(format!("sh {SETUP_SCRIPT}")),
                     resume_session_id: None,
+                    profile_id: None,
                     cols: 120,
                     rows: 30,
                 })

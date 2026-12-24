@@ -1,10 +1,18 @@
 //! Norn domain logic. M0 holds storage and settings; projects, workspaces,
 //! sessions and providers arrive in later milestones.
 
+pub mod accounts;
+pub mod config_writer;
 pub mod db;
 pub mod git;
+pub mod jsonc_edit;
+pub mod presets;
+pub mod provider_http;
+pub mod provider_store;
+pub mod secrets;
 pub mod settings;
 pub mod store;
+pub mod usage;
 
 pub use db::{Db, DbError};
 

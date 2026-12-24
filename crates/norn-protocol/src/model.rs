@@ -203,6 +203,10 @@ pub struct Session {
     pub terminal_id: Option<u64>,
     /// The agent CLI's own session id, used to resume it.
     pub agent_session_ref: Option<String>,
+    /// Optional per-session profile override (does not alter global CLI configs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub profile_id: Option<String>,
     pub exit_code: Option<i32>,
     #[ts(type = "number")]
     pub created_at_ms: i64,
@@ -331,6 +335,10 @@ pub struct SessionStartParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub resume_session_id: Option<String>,
+    /// Optional per-session profile override (env/CLI args only; global files stay untouched).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub profile_id: Option<String>,
     pub cols: u16,
     pub rows: u16,
 }

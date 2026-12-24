@@ -2,6 +2,7 @@ import { isPermissionGranted, requestPermission, sendNotification } from "@tauri
 import { useEffect, useState } from "react";
 
 import { HomeView } from "./components/HomeView";
+import { ProvidersView, type ProvidersTab } from "./components/ProvidersView";
 import { SettingsView } from "./components/SettingsView";
 import { Sidebar, type View } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
@@ -52,6 +53,7 @@ export function App() {
   const selected = useStore((s) => s.selected);
   const workspace = useStore((s) => (s.selected ? s.workspaces[s.selected] : undefined));
   const [view, setView] = useState<View>(selected ? "workspace" : "home");
+  const [providersTab, setProvidersTab] = useState<ProvidersTab>("profiles");
   const language = useLanguage();
   useTheme();
   useNotifications(view);
@@ -60,6 +62,10 @@ export function App() {
   }, [language]);
 
   const shown: View = view === "workspace" && !workspace ? "home" : view;
+  const openProviders = (tab: ProvidersTab) => {
+    setProvidersTab(tab);
+    setView("providers");
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -69,11 +75,19 @@ export function App() {
           {shown === "workspace" && workspace ? (
             <WorkspaceView key={workspace.id} workspace={workspace} />
           ) : (
-            <div className="h-full overflow-y-auto">{shown === "settings" ? <SettingsView /> : <HomeView />}</div>
+            <div className="h-full overflow-y-auto">
+              {shown === "providers" ? (
+                <ProvidersView initialTab={providersTab} />
+              ) : shown === "settings" ? (
+                <SettingsView />
+              ) : (
+                <HomeView />
+              )}
+            </div>
           )}
         </main>
       </div>
-      <StatusBar />
+      <StatusBar onOpenProviders={openProviders} />
     </div>
   );
 }

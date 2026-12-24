@@ -42,6 +42,8 @@ const SEED: &[&str] = &[
     "HTTPS_PROXY",
     "ALL_PROXY",
     "NO_PROXY",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
 ];
 /// Inherited variables the login shell starts from (prefixes).
 const SEED_PREFIXES: &[&str] = &["LC_", "XDG_"];

@@ -13,6 +13,8 @@ mod events;
 #[cfg(unix)]
 mod handlers;
 #[cfg(unix)]
+mod providers;
+#[cfg(unix)]
 mod server;
 #[cfg(unix)]
 mod sessions;
@@ -143,13 +145,26 @@ mod unix_main {
         let (daemon, mut term_events) = Daemon::new(paths, db, token, norn_bin);
         let daemon = Arc::new(daemon);
 
-        // Capture the agent environment now so the first session starts fast.
-        {
+        // Capture the agent environment now so the first session starts fast,
+        // then run periodic transcript usage scans (stopping cleanly on shutdown).
+        let usage_task = {
             let daemon = daemon.clone();
             tokio::spawn(async move {
                 daemon.base_env().await;
-            });
-        }
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(30));
+                loop {
+                    tokio::select! {
+                        _ = daemon.wait_shutdown() => break,
+                        _ = tick.tick() => {
+                            if daemon.is_shutting_down() {
+                                break;
+                            }
+                            let _ = daemon.refresh_usage(false).await;
+                        }
+                    }
+                }
+            })
+        };
         {
             let daemon = daemon.clone();
             tokio::spawn(async move {
@@ -189,6 +204,7 @@ mod unix_main {
         };
         server::serve(daemon.clone(), listener).await;
         signals.abort();
+        usage_task.abort();
         // Agents die with the daemon; their sessions become resumable history.
         daemon.terminals.kill_all();
         let _ = std::fs::remove_file(&socket);

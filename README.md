@@ -5,7 +5,7 @@
 名字取自北欧神话中的三位命运女神 Norn。她们在世界之树的树根下编织过去、现在和将来的命运之线，就像 Norn 把许多 Agent 的工作编织到一起。
 
 - 设计文档：[docs/design.md](docs/design.md)
-- 当前进度：**M1 已完成**（项目和 worktree、Claude Code / Codex / Shell 会话、终端恢复、状态检测和通知），下一步是 M2（供应商和中转站切换）
+- 当前进度：**M2 已完成**（供应商预设库、连接测试与余额查询、配置方案一键切换与单会话覆盖、保留注释的配置写入与备份恢复、基于会话记录的用量与今日费用统计），下一步是 M3（Diff 视图、逐行批注、提交与 PR）
 
 上级目录中的 `orca`、`cc-switch`、`freefall` 仅作为功能参考，本项目不使用它们的任何代码（见设计文档第 2 节）。
 
@@ -14,7 +14,8 @@
 | 路径 | 内容 |
 |---|---|
 | `crates/norn-protocol` | 通信协议：帧格式、JSON-RPC 消息、方法和类型定义、各平台目录 |
-| `crates/norn-core` | 业务逻辑：SQLite 存储和迁移、设置、项目／工作区／会话数据、git 操作 |
+| `crates/norn-core` | 业务逻辑：SQLite 存储和迁移、设置、项目／工作区／会话数据、git 操作、供应商与配置安全写入、密钥存储、用量统计 |
+| `presets/` | 内置供应商预设库与模型价格表（JSON，可在数据目录覆盖） |
 | `crates/nornd` | 守护进程（代号 Urd）：Unix socket 服务、事件总线、PTY 终端和屏幕快照、Agent 适配和状态检测 |
 | `crates/norn-client` | 客户端库：连接守护进程，守护进程没在运行时自动启动它 |
 | `crates/norn-cli` | `norn` 命令行 |
@@ -39,10 +40,15 @@ norn project add .                 # 把当前目录（所在的 git 仓库）�
 norn ws new fix-login              # 新建 worktree 工作区（分支 norn/fix-login）
 norn new                           # 在当前目录所在的工作区启动 Claude Code 并接入
 norn new -a codex --in fix-login   # 在指定工作区启动 Codex
+norn new --profile Work            # 仅对本次会话使用指定配置方案（不改动全局配置）
 norn new -a shell -d -- make test  # 在后台运行一条命令
 norn ls                            # 列出项目、工作区和会话状态
 norn attach <会话>                 # 接入会话（会话 ID 末尾几位或标题），Ctrl+] 退出
 norn stop <会话>
+norn provider presets|ls|add|login|import-account|logout|test|balance|rm
+norn profile ls|save|apply|rm
+norn backup ls|restore <备份ID>
+norn usage [--days 7] [--refresh]
 norn daemon status|start|stop
 norn settings set ui.theme dark
 norn events 'session.*'            # 实时打印事件

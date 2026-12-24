@@ -88,14 +88,15 @@ fn session_row(r: &Row<'_>) -> rusqlite::Result<Session> {
         status_detail: r.get(6)?,
         terminal_id: None,
         agent_session_ref: r.get(7)?,
-        exit_code: r.get(8)?,
-        created_at_ms: r.get(9)?,
-        ended_at_ms: r.get(10)?,
+        profile_id: r.get(8)?,
+        exit_code: r.get(9)?,
+        created_at_ms: r.get(10)?,
+        ended_at_ms: r.get(11)?,
     })
 }
 
 const SESSION_COLS: &str = "id, workspace_id, agent, title, status, status_source, status_detail, \
-                            agent_session_ref, exit_code, created_at, ended_at";
+                            agent_session_ref, profile_id, exit_code, created_at, ended_at";
 
 fn source_str(s: StatusSource) -> &'static str {
     match s {
@@ -231,7 +232,7 @@ impl Db {
 
     pub fn insert_session(&self, s: &Session) -> Result<(), DbError> {
         self.conn().execute(
-            &format!("INSERT INTO session ({SESSION_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
+            &format!("INSERT INTO session ({SESSION_COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"),
             params![
                 s.id,
                 s.workspace_id,
@@ -241,6 +242,7 @@ impl Db {
                 source_str(s.status_source),
                 s.status_detail,
                 s.agent_session_ref,
+                s.profile_id,
                 s.exit_code,
                 s.created_at_ms,
                 s.ended_at_ms
@@ -347,6 +349,7 @@ mod tests {
             status_detail: None,
             terminal_id: None,
             agent_session_ref: None,
+            profile_id: None,
             exit_code: None,
             created_at_ms: 1,
             ended_at_ms: None,

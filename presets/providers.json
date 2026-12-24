@@ -1,0 +1,210 @@
+[
+  {
+    "id": "claude-official-account",
+    "name": "Claude Official Account (OAuth)",
+    "nameZh": "Claude 官方订阅账号",
+    "category": "official",
+    "apiStyle": "anthropic",
+    "authStyle": "official-oauth",
+    "baseUrl": "https://api.anthropic.com",
+    "models": [
+      "claude-opus-4-6",
+      "claude-sonnet-4-6",
+      "claude-sonnet-4-5",
+      "claude-haiku-4-5"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "Isolated Claude Pro/Max subscription login. Create multiple entries to switch or run accounts in parallel.",
+    "notesZh": "独立的 Claude 官方订阅登录态；可添加多个官方账号随时无缝切换或并行运行。"
+  },
+  {
+    "id": "codex-official-account",
+    "name": "Codex / ChatGPT Account (OAuth)",
+    "nameZh": "Codex 官方订阅账号",
+    "category": "official",
+    "apiStyle": "openai-responses",
+    "authStyle": "official-oauth",
+    "baseUrl": "https://api.openai.com/v1",
+    "models": [
+      "gpt-5.3-codex",
+      "gpt-5.2-codex",
+      "gpt-5.1-codex",
+      "o3"
+    ],
+    "supportedAgents": ["codex"],
+    "notes": "Isolated ChatGPT Plus/Pro Codex login. Create multiple entries to switch or run accounts in parallel.",
+    "notesZh": "独立的 ChatGPT / Codex 官方订阅登录态；可添加多个官方账号随时无缝切换或并行运行。"
+  },
+  {
+    "id": "anthropic-official",
+    "name": "Anthropic (Official)",
+    "nameZh": "Anthropic 官方",
+    "category": "official",
+    "apiStyle": "anthropic",
+    "authStyle": "anthropic-api-key",
+    "baseUrl": "https://api.anthropic.com",
+    "models": [
+      "claude-opus-4-6",
+      "claude-sonnet-4-6",
+      "claude-sonnet-4-5",
+      "claude-haiku-4-5"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "Official Anthropic Messages API.",
+    "notesZh": "Anthropic 官方 Messages API。"
+  },
+  {
+    "id": "openai-official",
+    "name": "OpenAI (Official)",
+    "nameZh": "OpenAI 官方",
+    "category": "official",
+    "apiStyle": "openai-responses",
+    "authStyle": "bearer",
+    "baseUrl": "https://api.openai.com/v1",
+    "models": [
+      "gpt-5.3-codex",
+      "gpt-5.2-codex",
+      "gpt-5.1-codex",
+      "o3",
+      "gpt-4.1"
+    ],
+    "supportedAgents": ["codex"],
+    "notes": "Official OpenAI Responses API.",
+    "notesZh": "OpenAI 官方 Responses API。"
+  },
+  {
+    "id": "anthropic-relay",
+    "name": "Anthropic Relay (Custom)",
+    "nameZh": "Anthropic 兼容中转站",
+    "category": "relay",
+    "apiStyle": "anthropic",
+    "authStyle": "anthropic-auth-token",
+    "baseUrl": "",
+    "models": [
+      "claude-opus-4-6",
+      "claude-sonnet-4-6",
+      "claude-sonnet-4-5",
+      "claude-haiku-4-5"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "Enter your relay Base URL and API token.",
+    "notesZh": "填写中转站的 Base URL 和令牌（ANTHROPIC_AUTH_TOKEN）。"
+  },
+  {
+    "id": "openai-responses-relay",
+    "name": "OpenAI Responses Relay (Custom)",
+    "nameZh": "OpenAI Responses 中转站",
+    "category": "relay",
+    "apiStyle": "openai-responses",
+    "authStyle": "bearer",
+    "baseUrl": "",
+    "models": [
+      "gpt-5.3-codex",
+      "gpt-5.2-codex",
+      "o3",
+      "gpt-4.1"
+    ],
+    "supportedAgents": ["codex"],
+    "notes": "Relay speaking the OpenAI Responses wire API for Codex.",
+    "notesZh": "支持 OpenAI Responses 协议的 Codex 中转站。"
+  },
+  {
+    "id": "openai-chat-relay",
+    "name": "OpenAI Chat Relay (Custom)",
+    "nameZh": "OpenAI Chat 兼容中转站",
+    "category": "relay",
+    "apiStyle": "openai-chat",
+    "authStyle": "bearer",
+    "baseUrl": "",
+    "models": [
+      "gpt-4.1",
+      "gpt-4o",
+      "deepseek-chat"
+    ],
+    "supportedAgents": ["codex"],
+    "notes": "Relay speaking the standard /v1/chat/completions API.",
+    "notesZh": "支持标准 /v1/chat/completions 接口的中转站。"
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "nameZh": "OpenRouter",
+    "category": "compatible",
+    "apiStyle": "openai-chat",
+    "authStyle": "bearer",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "models": [
+      "anthropic/claude-sonnet-4.5",
+      "openai/gpt-5.2-codex",
+      "google/gemini-2.5-pro",
+      "deepseek/deepseek-r1"
+    ],
+    "supportedAgents": ["codex"],
+    "notes": "Unified gateway across multiple model providers.",
+    "notesZh": "多模型统一网关。"
+  },
+  {
+    "id": "deepseek",
+    "name": "DeepSeek",
+    "nameZh": "DeepSeek 官方",
+    "category": "compatible",
+    "apiStyle": "anthropic",
+    "authStyle": "anthropic-auth-token",
+    "baseUrl": "https://api.deepseek.com/anthropic",
+    "models": [
+      "deepseek-chat",
+      "deepseek-reasoner"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "DeepSeek Anthropic-compatible endpoint.",
+    "notesZh": "DeepSeek 官方 Anthropic 兼容接口。"
+  },
+  {
+    "id": "zhipu-anthropic",
+    "name": "Zhipu GLM (Anthropic Compatible)",
+    "nameZh": "智谱 GLM（Anthropic 兼容）",
+    "category": "compatible",
+    "apiStyle": "anthropic",
+    "authStyle": "anthropic-auth-token",
+    "baseUrl": "https://open.bigmodel.cn/api/anthropic",
+    "models": [
+      "glm-4.7",
+      "glm-4.6"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "Zhipu BigModel Anthropic-compatible endpoint.",
+    "notesZh": "智谱开放平台 Anthropic 兼容端点。"
+  },
+  {
+    "id": "moonshot-anthropic",
+    "name": "Moonshot Kimi (Anthropic Compatible)",
+    "nameZh": "月之暗面 Kimi（Anthropic 兼容）",
+    "category": "compatible",
+    "apiStyle": "anthropic",
+    "authStyle": "anthropic-auth-token",
+    "baseUrl": "https://api.moonshot.cn/anthropic",
+    "models": [
+      "kimi-k2-0905-preview",
+      "kimi-k2-turbo-preview"
+    ],
+    "supportedAgents": ["claude-code"],
+    "notes": "Moonshot Kimi Anthropic-compatible endpoint.",
+    "notesZh": "月之暗面 Kimi Anthropic 兼容端点。"
+  },
+  {
+    "id": "gemini-official",
+    "name": "Google Gemini (Official)",
+    "nameZh": "Google Gemini 官方",
+    "category": "official",
+    "apiStyle": "gemini",
+    "authStyle": "gemini-api-key",
+    "baseUrl": "https://generativelanguage.googleapis.com",
+    "models": [
+      "gemini-2.5-pro",
+      "gemini-2.5-flash"
+    ],
+    "supportedAgents": [],
+    "notes": "Google Generative Language API (for upcoming Gemini CLI support).",
+    "notesZh": "Google Gemini 官方 API（预留给后续 Gemini CLI 支持）。"
+  }
+]

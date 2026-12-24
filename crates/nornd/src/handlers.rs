@@ -8,6 +8,10 @@ use norn_protocol::model::{
     self, AgentInfo, AgentKind, IdParams, ProjectAddParams, SessionHookParams, SessionListParams, SessionRenameParams,
     SessionStartParams, TerminalResizeParams, WorkspaceCreateParams, WorkspaceDeleteParams, WorkspaceListParams,
 };
+use norn_protocol::providers::{
+    self as prov, BackupListParams, PricingSaveParams, ProfileSaveParams, ProviderLoginParams, ProviderSaveParams,
+    ProviderTestParams, UsageSummaryParams,
+};
 use serde_json::Value;
 
 use crate::agents;
@@ -115,6 +119,72 @@ pub async fn dispatch(daemon: &Daemon, method: &str, params: Value) -> Result<Va
                 .ok_or_else(|| RpcError::failed("no such terminal"))?;
             t.resize(p.cols, p.rows);
             Ok(Value::Null)
+        }
+
+        prov::methods::PROVIDER_PRESETS => to_value(daemon.provider_presets()),
+        prov::methods::PROVIDER_LIST => to_value(daemon.provider_list()?),
+        prov::methods::PROVIDER_SAVE => {
+            let p: ProviderSaveParams = parse(params)?;
+            to_value(daemon.provider_save(p).await?)
+        }
+        prov::methods::PROVIDER_DELETE => {
+            let p: IdParams = parse(params)?;
+            daemon.provider_delete(&p.id).map(|_| Value::Null)
+        }
+        prov::methods::PROVIDER_TEST => {
+            let p: ProviderTestParams = parse(params)?;
+            to_value(daemon.provider_test(p).await?)
+        }
+        prov::methods::PROVIDER_BALANCE => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.provider_balance(&p.id).await?)
+        }
+        prov::methods::PROVIDER_LOGIN => {
+            let p: ProviderLoginParams = parse(params)?;
+            to_value(daemon.provider_login(p).await?)
+        }
+        prov::methods::PROVIDER_IMPORT_ACCOUNT => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.provider_import_account(&p.id).await?)
+        }
+        prov::methods::PROVIDER_LOGOUT => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.provider_logout(&p.id)?)
+        }
+
+        prov::methods::PROFILE_LIST => to_value(daemon.profile_list()?),
+        prov::methods::PROFILE_SAVE => {
+            let p: ProfileSaveParams = parse(params)?;
+            to_value(daemon.profile_save(p)?)
+        }
+        prov::methods::PROFILE_DELETE => {
+            let p: IdParams = parse(params)?;
+            daemon.profile_delete(&p.id).map(|_| Value::Null)
+        }
+        prov::methods::PROFILE_APPLY => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.profile_apply(&p.id).await?)
+        }
+
+        prov::methods::BACKUP_LIST => {
+            let p: BackupListParams = parse(params)?;
+            to_value(daemon.backup_list(p)?)
+        }
+        prov::methods::BACKUP_RESTORE => {
+            let p: IdParams = parse(params)?;
+            to_value(daemon.backup_restore(&p.id)?)
+        }
+
+        prov::methods::USAGE_SUMMARY => {
+            let p: UsageSummaryParams = parse(params)?;
+            to_value(daemon.usage_summary(p.days)?)
+        }
+        prov::methods::USAGE_REFRESH => to_value(daemon.refresh_usage(true).await?),
+
+        prov::methods::PRICING_LIST => to_value(daemon.pricing_list()),
+        prov::methods::PRICING_SAVE => {
+            let p: PricingSaveParams = parse(params)?;
+            to_value(daemon.pricing_save(p.prices)?)
         }
 
         _ => Err(RpcError::new(

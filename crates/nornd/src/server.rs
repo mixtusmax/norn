@@ -1,12 +1,14 @@
 //! Socket server: one task per connection, hello handshake, request dispatch,
 //! event forwarding.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use norn_core::Db;
+use norn_core::secrets::SecretStore;
 use norn_protocol::api::{self, HelloParams, HelloResult, SubscribeParams, SubscribeResult, methods, topics};
 use norn_protocol::message::codes;
 use norn_protocol::paths::NornPaths;
@@ -31,12 +33,18 @@ const OUTBOX_CAPACITY: usize = 1024;
 pub struct Daemon {
     pub paths: NornPaths,
     pub db: Db,
+    pub secrets: SecretStore,
     pub bus: EventBus,
     pub terminals: TerminalManager,
     pub live: LiveSessions,
+    /// Login terminals (`terminal_id -> provider_id`) so exiting refreshes status.
+    pub login_terminals: Mutex<HashMap<u64, String>>,
     /// The `norn` binary hooks call back through; `None` disables hooks.
     pub norn_bin: Option<PathBuf>,
     pub started_at_ms: i64,
+    pub last_usage_scan_ms: AtomicI64,
+    pub last_today_cost_micros: AtomicI64,
+    pub last_today_tokens: AtomicI64,
     started: Instant,
     token: String,
     clients: AtomicU32,
@@ -53,14 +61,22 @@ impl Daemon {
         norn_bin: Option<PathBuf>,
     ) -> (Self, mpsc::UnboundedReceiver<TermEvent>) {
         let (term_tx, term_rx) = mpsc::unbounded_channel();
+        // Keep isolated/test instances (`NORN_HOME` set) out of the host keyring.
+        let prefer_keyring = std::env::var_os("NORN_HOME").is_none();
+        let secrets = SecretStore::new(&paths.data_dir, prefer_keyring);
         let daemon = Self {
             paths,
             db,
+            secrets,
             bus: EventBus::new(),
             terminals: TerminalManager::new(term_tx),
             live: LiveSessions::default(),
+            login_terminals: Mutex::new(HashMap::new()),
             norn_bin,
             started_at_ms: norn_core::now_ms(),
+            last_usage_scan_ms: AtomicI64::new(0),
+            last_today_cost_micros: AtomicI64::new(-1),
+            last_today_tokens: AtomicI64::new(-1),
             started: Instant::now(),
             token,
             clients: AtomicU32::new(0),
@@ -92,6 +108,10 @@ impl Daemon {
 
     pub fn request_shutdown(&self) {
         self.shutdown.send_replace(true);
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        *self.shutdown.borrow()
     }
 
     pub async fn wait_shutdown(&self) {

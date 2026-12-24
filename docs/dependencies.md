@@ -21,6 +21,11 @@
 | vt100 | 守护进程中的无界面终端状态（见 ADR 0001） | MIT |
 | ulid | 生成按时间排序的唯一 ID | MIT |
 | toml | 读取用户的 Codex 配置（通知程序串联） | MIT / Apache-2.0 |
+| toml_edit | 保留注释和格式地编辑 Codex `config.toml` | MIT / Apache-2.0 |
+| reqwest（rustls-tls） | 供应商连接测试和自定义余额查询 | MIT / Apache-2.0 |
+| keyring | 把 API Key 存放在系统钥匙串中 | MIT / Apache-2.0 |
+| sha2 | 配置文件哈希校验与外部修改检测 | MIT / Apache-2.0 |
+| chrono | 解析会话记录时间戳与本地“今日”边界 | MIT / Apache-2.0 |
 | crossterm | `norn attach` 的原始模式和终端尺寸 | MIT |
 | tauri-plugin-notification | 桌面通知 | MIT / Apache-2.0 |
 | tauri-plugin-dialog | 选择文件夹、确认对话框 | MIT / Apache-2.0 |

@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import nornMark from "../assets/norn-mark.png";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n/en";
-import { addProject, archiveWorkspace, deleteWorkspace, removeProject } from "../lib/actions";
+import { addProject, applyProfile, archiveWorkspace, deleteWorkspace, removeProject } from "../lib/actions";
 import type { Project, Workspace } from "../lib/norn";
 import { selectWorkspace, useStore } from "../lib/store";
 import { NewWorkspaceDialog } from "./NewWorkspaceDialog";
 import { Icon, IconButton, StatusDot, mostUrgent } from "./ui";
 
-export type View = "home" | "settings" | "workspace";
+export type View = "home" | "providers" | "settings" | "workspace";
 
 const nav: { view: Exclude<View, "workspace">; label: MessageKey; icon: React.ReactNode }[] = [
   {
@@ -21,6 +21,15 @@ const nav: { view: Exclude<View, "workspace">; label: MessageKey; icon: React.Re
         <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
         <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
         <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    view: "providers",
+    label: "nav.providers",
+    icon: (
+      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 5h10M10.5 2.5 13 5l-2.5 2.5M13 11H3M5.5 8.5 3 11l2.5 2.5" />
       </svg>
     ),
   },
@@ -98,6 +107,8 @@ export function Sidebar({ view, onNavigate }: { view: View; onNavigate: (v: View
           />
         ))}
       </div>
+
+      <ProfileSwitcher onManage={() => onNavigate("providers")} />
 
       {newWsFor && (
         <NewWorkspaceDialog
@@ -206,6 +217,86 @@ function WorkspaceRow({ workspace: w, view, onOpen }: { workspace: Workspace; vi
             {Icon.close}
           </IconButton>
         </span>
+      )}
+    </div>
+  );
+}
+
+/** Quick profile switcher anchored at the bottom of the sidebar (design 16.1). */
+function ProfileSwitcher({ onManage }: { onManage: () => void }) {
+  const t = useT();
+  const profilesMap = useStore((s) => s.profiles);
+  const connected = useStore((s) => s.connection.state === "connected");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const profiles = useMemo(
+    () =>
+      Object.values(profilesMap).sort((a, b) =>
+        a.isActive === b.isActive ? a.name.localeCompare(b.name) : a.isActive ? -1 : 1,
+      ),
+    [profilesMap],
+  );
+  const active = profiles.find((p) => p.isActive);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative border-t border-line p-2">
+      <button
+        type="button"
+        disabled={!connected || busy}
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[12px] text-muted transition-colors hover:bg-raised hover:text-fg disabled:opacity-50"
+      >
+        <span className={`size-1.5 shrink-0 rounded-full ${active ? "bg-ok" : "bg-muted/50"}`} />
+        <span className="min-w-0 flex-1 truncate">
+          {busy ? t("profiles.applying") : (active?.name ?? t("sidebar.noProfile"))}
+        </span>
+        <span className="rotate-90 text-muted">{Icon.chevron}</span>
+      </button>
+      {open && (
+        <div className="absolute inset-x-2 bottom-11 z-30 rounded-md border border-line bg-panel p-1 shadow-lg">
+          <div className="px-2 py-1 text-[10.5px] font-medium text-muted">{t("sidebar.profile")}</div>
+          {profiles.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={async () => {
+                setOpen(false);
+                setBusy(true);
+                try {
+                  await applyProfile(p);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] hover:bg-raised"
+            >
+              <span className={`size-1.5 shrink-0 rounded-full ${p.isActive ? "bg-ok" : "bg-transparent"}`} />
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              {p.isActive && <span className="text-[10.5px] text-ok">{t("profiles.active")}</span>}
+            </button>
+          ))}
+          <div className="my-1 border-t border-line" />
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onManage();
+            }}
+            className="w-full rounded px-2 py-1.5 text-left text-[12px] text-muted hover:bg-raised hover:text-fg"
+          >
+            {t("sidebar.manageProfiles")}
+          </button>
+        </div>
       )}
     </div>
   );
