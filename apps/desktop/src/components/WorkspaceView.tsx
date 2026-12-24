@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n";
 import type { MessageKey } from "../i18n/en";
 import { removeSession, sessionsOf, startSession, stopSession } from "../lib/actions";
-import type { AgentKind, Session, Workspace } from "../lib/norn";
+import { call, type AgentKind, type Session, type Workspace } from "../lib/norn";
 import { setLayout, useStore } from "../lib/store";
+import { ReviewView } from "./ReviewView";
 import { TerminalView } from "./TerminalView";
 import { Button, Icon, IconButton, StatusDot } from "./ui";
 
@@ -15,8 +16,35 @@ export function WorkspaceView({ workspace: ws }: { workspace: Workspace }) {
   const allSessions = useStore((s) => s.sessions);
   const layout = useStore((s) => s.layouts[ws.id]);
   const project = useStore((s) => s.projects[ws.projectId]);
+  const gitTick = useStore((s) => s.gitTick[ws.id] ?? 0);
+  const reviewTick = useStore((s) => s.reviewTick[ws.id] ?? 0);
+  const connected = useStore((s) => s.connection.state === "connected");
   const sessions = useMemo(() => sessionsOf(allSessions, ws.id), [allSessions, ws.id]);
   const [focus, setFocus] = useState<Pane>("active");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [dirtyCount, setDirtyCount] = useState(0);
+  const [openNotesCount, setOpenNotesCount] = useState(0);
+
+  useEffect(() => {
+    if (!connected || !project?.isGit) return;
+    void call("git.status", { workspaceId: ws.id })
+      .then((st) => {
+        const paths = new Set([
+          ...st.staged.map((f) => f.path),
+          ...st.unstaged.map((f) => f.path),
+          ...st.untracked.map((f) => f.path),
+        ]);
+        setDirtyCount(paths.size);
+      })
+      .catch(() => {});
+  }, [connected, project?.isGit, ws.id, gitTick]);
+
+  useEffect(() => {
+    if (!connected) return;
+    void call("review.list", { workspaceId: ws.id, includeResolved: false })
+      .then((notes) => setOpenNotesCount(notes.length))
+      .catch(() => {});
+  }, [connected, ws.id, reviewTick, gitTick]);
 
   // Keep the layout pointing at sessions that exist.
   const exists = (id?: string) => !!id && sessions.some((s) => s.id === id);
@@ -60,7 +88,26 @@ export function WorkspaceView({ workspace: ws }: { workspace: Workspace }) {
             {ws.path}
           </div>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1.5">
+          {project?.isGit && (
+            <Button
+              variant={reviewOpen ? "primary" : "ghost"}
+              className="h-7 px-2.5 text-[12px]"
+              onClick={() => setReviewOpen(!reviewOpen)}
+            >
+              {t("review.tab")}
+              {(dirtyCount > 0 || openNotesCount > 0) && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[10.5px] ${
+                    reviewOpen ? "bg-black/20" : "bg-raised text-fg"
+                  }`}
+                >
+                  {dirtyCount}
+                  {openNotesCount > 0 ? `·${openNotesCount}` : ""}
+                </span>
+              )}
+            </Button>
+          )}
           <IconButton label={splitOn ? t("ws.unsplit") : t("ws.split")} onClick={toggleSplit} className={splitOn ? "text-fg" : ""}>
             {Icon.split}
           </IconButton>
@@ -83,21 +130,31 @@ export function WorkspaceView({ workspace: ws }: { workspace: Workspace }) {
       )}
 
       <div className="flex min-h-0 flex-1">
-        {sessions.length === 0 ? (
+        {reviewOpen && sessions.length === 0 ? (
+          <div className="min-w-0 flex-1">
+            <ReviewView workspace={ws} />
+          </div>
+        ) : sessions.length === 0 ? (
           <EmptyWorkspace workspaceId={ws.id} />
         ) : (
           <>
-            <PaneBox focused={pane === "active" && splitOn} onFocus={() => setFocus("active")}>
+            <PaneBox focused={pane === "active" && (splitOn || reviewOpen)} onFocus={() => setFocus("active")}>
               <SessionPane session={sessions.find((s) => s.id === activeId)} focused={pane === "active"} />
             </PaneBox>
-            {splitOn && (
-              <PaneBox focused={pane === "split"} onFocus={() => setFocus("split")} border>
-                {splitId ? (
-                  <SessionPane session={sessions.find((s) => s.id === splitId)} focused={pane === "split"} />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-muted">{t("session.pickForSplit")}</div>
-                )}
-              </PaneBox>
+            {reviewOpen ? (
+              <div className="min-w-0 flex-[1.25] border-l border-line">
+                <ReviewView workspace={ws} />
+              </div>
+            ) : (
+              splitOn && (
+                <PaneBox focused={pane === "split"} onFocus={() => setFocus("split")} border>
+                  {splitId ? (
+                    <SessionPane session={sessions.find((s) => s.id === splitId)} focused={pane === "split"} />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-muted">{t("session.pickForSplit")}</div>
+                  )}
+                </PaneBox>
+              )
             )}
           </>
         )}

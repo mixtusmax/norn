@@ -8,6 +8,8 @@ mod hook;
 mod pick;
 #[cfg(unix)]
 mod providers;
+#[cfg(unix)]
+mod review;
 
 #[cfg(not(unix))]
 fn main() {
@@ -46,7 +48,7 @@ mod cli {
     use norn_protocol::paths::NornPaths;
     use serde_json::{Value, json};
 
-    use crate::{attach, hook, pick, providers};
+    use crate::{attach, hook, pick, providers, review};
 
     #[derive(Parser)]
     #[command(name = "norn", version, about = "Norn: run and manage AI coding agents")]
@@ -136,6 +138,16 @@ mod cli {
             /// Rescan transcripts now before summarizing.
             #[arg(short, long)]
             refresh: bool,
+        },
+        /// Inspect git status/diff, commit, push and create PRs.
+        Git {
+            #[command(subcommand)]
+            action: review::GitAction,
+        },
+        /// Manage line-level code review notes and send them to an agent.
+        Review {
+            #[command(subcommand)]
+            action: review::ReviewAction,
         },
         /// Print events as they happen (Ctrl+C to stop).
         Events {
@@ -448,6 +460,14 @@ mod cli {
             Command::Usage { days, refresh } => {
                 let client = start_and_connect(&paths).await?.0;
                 providers::run_usage(&client, days, refresh).await?;
+            }
+            Command::Git { action } => {
+                let client = start_and_connect(&paths).await?.0;
+                review::run_git(&client, action).await?;
+            }
+            Command::Review { action } => {
+                let client = start_and_connect(&paths).await?.0;
+                review::run_review(&client, action).await?;
             }
             Command::Events { topics } => {
                 let (client, mut events) = start_and_connect(&paths).await?;

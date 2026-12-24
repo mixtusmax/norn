@@ -12,12 +12,35 @@ import type { AuthStyle } from "../generated/protocol/AuthStyle";
 import type { BackupListParams } from "../generated/protocol/BackupListParams";
 import type { BackupRestoreResult } from "../generated/protocol/BackupRestoreResult";
 import type { BalanceQuery } from "../generated/protocol/BalanceQuery";
+import type { CommitDraftResult } from "../generated/protocol/CommitDraftResult";
 import type { ConfigBackup } from "../generated/protocol/ConfigBackup";
 import type { DaemonInfo } from "../generated/protocol/DaemonInfo";
+import type { DiffFile } from "../generated/protocol/DiffFile";
+import type { DiffHunk } from "../generated/protocol/DiffHunk";
+import type { DiffLine } from "../generated/protocol/DiffLine";
+import type { DiffLineKind } from "../generated/protocol/DiffLineKind";
+import type { DiffScope } from "../generated/protocol/DiffScope";
 import type { Event as DaemonEvent } from "../generated/protocol/Event";
+import type { FileChangeKind } from "../generated/protocol/FileChangeKind";
+import type { GitCommitDraftParams } from "../generated/protocol/GitCommitDraftParams";
+import type { GitCommitInfo } from "../generated/protocol/GitCommitInfo";
+import type { GitCommitParams } from "../generated/protocol/GitCommitParams";
+import type { GitCommitResult } from "../generated/protocol/GitCommitResult";
+import type { GitDiffParams } from "../generated/protocol/GitDiffParams";
+import type { GitDiffResult } from "../generated/protocol/GitDiffResult";
+import type { GitFileChange } from "../generated/protocol/GitFileChange";
+import type { GitLogParams } from "../generated/protocol/GitLogParams";
+import type { GitPrCreateParams } from "../generated/protocol/GitPrCreateParams";
+import type { GitPrDraftParams } from "../generated/protocol/GitPrDraftParams";
+import type { GitPushParams } from "../generated/protocol/GitPushParams";
+import type { GitPushResult } from "../generated/protocol/GitPushResult";
+import type { GitStageParams } from "../generated/protocol/GitStageParams";
+import type { GitStatus } from "../generated/protocol/GitStatus";
 import type { IdParams } from "../generated/protocol/IdParams";
 import type { ModelPrice } from "../generated/protocol/ModelPrice";
 import type { Notice } from "../generated/protocol/Notice";
+import type { PrCreateResult } from "../generated/protocol/PrCreateResult";
+import type { PrDraftResult } from "../generated/protocol/PrDraftResult";
 import type { PresetCategory } from "../generated/protocol/PresetCategory";
 import type { PricingSaveParams } from "../generated/protocol/PricingSaveParams";
 import type { Profile } from "../generated/protocol/Profile";
@@ -34,6 +57,13 @@ import type { ProviderPreset } from "../generated/protocol/ProviderPreset";
 import type { ProviderSaveParams } from "../generated/protocol/ProviderSaveParams";
 import type { ProviderTestParams } from "../generated/protocol/ProviderTestParams";
 import type { ProviderTestResult } from "../generated/protocol/ProviderTestResult";
+import type { ReviewAddParams } from "../generated/protocol/ReviewAddParams";
+import type { ReviewListParams } from "../generated/protocol/ReviewListParams";
+import type { ReviewNote } from "../generated/protocol/ReviewNote";
+import type { ReviewNoteState } from "../generated/protocol/ReviewNoteState";
+import type { ReviewSendParams } from "../generated/protocol/ReviewSendParams";
+import type { ReviewSendResult } from "../generated/protocol/ReviewSendResult";
+import type { ReviewUpdateParams } from "../generated/protocol/ReviewUpdateParams";
 import type { Session } from "../generated/protocol/Session";
 import type { SessionListParams } from "../generated/protocol/SessionListParams";
 import type { SessionRenameParams } from "../generated/protocol/SessionRenameParams";
@@ -49,6 +79,7 @@ import type { UsageSummaryParams } from "../generated/protocol/UsageSummaryParam
 import type { Workspace } from "../generated/protocol/Workspace";
 import type { WorkspaceCreateParams } from "../generated/protocol/WorkspaceCreateParams";
 import type { WorkspaceDeleteParams } from "../generated/protocol/WorkspaceDeleteParams";
+import type { WorkspaceIdParams } from "../generated/protocol/WorkspaceIdParams";
 import type { WorkspaceListParams } from "../generated/protocol/WorkspaceListParams";
 import type { JsonValue } from "../generated/serde_json/JsonValue";
 
@@ -60,13 +91,28 @@ export type {
   AuthStyle,
   BackupRestoreResult,
   BalanceQuery,
+  CommitDraftResult,
   ConfigBackup,
   ConnectionState,
   DaemonEvent,
   DaemonInfo,
+  DiffFile,
+  DiffHunk,
+  DiffLine,
+  DiffLineKind,
+  DiffScope,
+  FileChangeKind,
+  GitCommitInfo,
+  GitCommitResult,
+  GitDiffResult,
+  GitFileChange,
+  GitPushResult,
+  GitStatus,
   JsonValue,
   ModelPrice,
   Notice,
+  PrCreateResult,
+  PrDraftResult,
   PresetCategory,
   Profile,
   ProfileApplyResult,
@@ -77,6 +123,9 @@ export type {
   ProviderLoginResult,
   ProviderPreset,
   ProviderTestResult,
+  ReviewNote,
+  ReviewNoteState,
+  ReviewSendResult,
   Session,
   SessionStatus,
   UsageBreakdown,
@@ -126,6 +175,21 @@ interface Methods {
   "usage.refresh": [Empty, UsageSummary];
   "pricing.list": [Empty, ModelPrice[]];
   "pricing.save": [PricingSaveParams, ModelPrice[]];
+  "git.status": [WorkspaceIdParams, GitStatus];
+  "git.diff": [GitDiffParams, GitDiffResult];
+  "git.log": [GitLogParams, GitCommitInfo[]];
+  "git.stage": [GitStageParams, GitStatus];
+  "git.unstage": [GitStageParams, GitStatus];
+  "git.commitDraft": [GitCommitDraftParams, CommitDraftResult];
+  "git.commit": [GitCommitParams, GitCommitResult];
+  "git.push": [GitPushParams, GitPushResult];
+  "git.prDraft": [GitPrDraftParams, PrDraftResult];
+  "git.prCreate": [GitPrCreateParams, PrCreateResult];
+  "review.list": [ReviewListParams, ReviewNote[]];
+  "review.add": [ReviewAddParams, ReviewNote];
+  "review.update": [ReviewUpdateParams, ReviewNote];
+  "review.delete": [IdParams, null];
+  "review.sendToAgent": [ReviewSendParams, ReviewSendResult];
 }
 
 export function call<M extends keyof Methods>(method: M, params: Methods[M][0]): Promise<Methods[M][1]> {

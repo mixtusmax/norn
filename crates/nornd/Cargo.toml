@@ -21,6 +21,7 @@ bytes.workspace = true
 portable-pty = "0.9"
 vt100 = "0.18"
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+notify.workspace = true
 
 [dev-dependencies]
 norn-client.workspace = true

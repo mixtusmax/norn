@@ -559,6 +559,11 @@ CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER)
 ### M3 审查
 - Diff 视图、逐行批注、发回给 Agent、提交（自动生成说明）、推送、创建 PR。
 - **验收**：完整走通“Agent 修改 → 批注 → Agent 根据批注再修改 → 提交 → 创建 PR”的流程。
+- **状态（2026-12-24）：已完成。** 模块设计见 `docs/modules/review.md`，Diff 视图选型见 ADR 0002（关闭待定问题 Q3）。验收：端到端测试 `crates/nornd/tests/review.rs` 完整走通“Agent 修改代码 → `notify` 防抖推送 `git.status` → 查看 Diff → 逐行批注 → 发回给运行中的 Agent 会话 → Agent 根据批注修改 → 模型生成提交说明 → 提交 → 推送 → `gh pr create` 创建 PR”全闭环，同时通过批注锚点重定位与失效应对测试。
+- 实现与设计不同或做了补充的地方：
+  - **Diff 视图选型（ADR 0002）**：采用 Rust 结构化统一 Diff 解析（含未跟踪新文件合成）+ 轻量自研 React 左右对比 / 上下合并视图，在任意单行或 Shift 多行选区下方直接挂载批注卡片与原生输入框，无重型编辑器依赖且中文输入法体验好。
+  - **终端多行回传适配**：`review.sendToAgent` 读取 `vt100` 终端的 `bracketed_paste()` 状态，当 Claude Code / Codex 开启了 bracketed paste 时自动使用 `\x1b[200~...\x1b[201~` 包裹多行批注再提交回车，确保整批批注作为单轮完整消息送达。
+  - **CI 失败 / PR 评论一键回传**：按设计排在 M3 后半段，留待后续迭代补齐。
 
 ### M4 聊天模式
 - Claude Code 和 Codex 的结构化模式；统一的消息模型；工具调用的确认界面；终端模式和聊天模式互相切换。
@@ -655,7 +660,7 @@ norn/
 |---|---|---|
 | ~~Q1~~ | ~~正式名称~~ | **已决定：Norn**（见第 0.1 节） |
 | ~~Q2~~ | ~~无界面终端状态机选 `vt100` 还是 `alacritty_terminal`~~ | **已决定：vt100**（见 `docs/decisions/0001-terminal-state-vt100.md`） |
-| Q3 | 编辑器选 Monaco 还是 CodeMirror 6（体积、diff 能力、中文输入法支持） | M3 开工前 |
+| ~~Q3~~ | ~~编辑器选 Monaco 还是 CodeMirror 6（体积、diff 能力、中文输入法支持）~~ | **已决定：M3 使用 Rust 结构化解析 + 轻量自研 React Diff 视图；后续通用编辑按需引入 CodeMirror 6**（见 `docs/decisions/0002-diff-review-view.md`） |
 | Q4 | 聊天模式优先对接 ACP，还是各个 CLI 自己的格式 | M4 开工前，调研当时各个 CLI 的支持情况 |
 | Q5 | 屏幕操作在 Wayland 下的可行方案 | M8 开工前做技术验证 |
 | Q6 | 移动端用 React Native 还是 Flutter，还是先做一个 PWA | M9 |

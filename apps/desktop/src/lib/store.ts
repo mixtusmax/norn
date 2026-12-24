@@ -48,6 +48,10 @@ export interface AppState {
   providers: ById<Provider>;
   profiles: ById<Profile>;
   usage: UsageSummary | null;
+  /** Bumped when `git.status` events arrive for a workspace. */
+  gitTick: Record<string, number>;
+  /** Bumped when `review.*` events arrive for a workspace. */
+  reviewTick: Record<string, number>;
   /** Selected workspace, or null for the overview. */
   selected: string | null;
   layouts: ById<Layout>;
@@ -69,6 +73,8 @@ let state: AppState = {
   providers: {},
   profiles: {},
   usage: null,
+  gitTick: {},
+  reviewTick: {},
   selected: localStorage.getItem(SELECTED_KEY),
   layouts: {},
 };
@@ -248,6 +254,17 @@ function applyEvent(topic: string, data: unknown) {
     case "usage.updated":
       update({ usage: data as UsageSummary });
       break;
+    case "git.status": {
+      const wsId = (data as { workspaceId?: string }).workspaceId;
+      if (wsId) update({ gitTick: { ...state.gitTick, [wsId]: (state.gitTick[wsId] ?? 0) + 1 } });
+      break;
+    }
+    case "review.changed":
+    case "review.removed": {
+      const wsId = (data as { workspaceId?: string }).workspaceId;
+      if (wsId) update({ reviewTick: { ...state.reviewTick, [wsId]: (state.reviewTick[wsId] ?? 0) + 1 } });
+      break;
+    }
     case "notify":
       for (const h of noticeHandlers) h(data as Notice);
       break;

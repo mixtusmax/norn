@@ -5,7 +5,7 @@
 名字取自北欧神话中的三位命运女神 Norn。她们在世界之树的树根下编织过去、现在和将来的命运之线，就像 Norn 把许多 Agent 的工作编织到一起。
 
 - 设计文档：[docs/design.md](docs/design.md)
-- 当前进度：**M2 已完成**（供应商预设库、连接测试与余额查询、配置方案一键切换与单会话覆盖、保留注释的配置写入与备份恢复、基于会话记录的用量与今日费用统计），下一步是 M3（Diff 视图、逐行批注、提交与 PR）
+- 当前进度：**M3 已完成**（工作区实时文件监听、左右对比 / 上下合并 Diff 视图、逐行批注与锚点重定位、一键发回给 Agent、自动生成提交说明、提交 / 推送与创建 PR），下一步是 M4（结构化聊天模式）
 
 上级目录中的 `orca`、`cc-switch`、`freefall` 仅作为功能参考，本项目不使用它们的任何代码（见设计文档第 2 节）。
 
@@ -49,6 +49,8 @@ norn provider presets|ls|add|login|import-account|logout|test|balance|rm
 norn profile ls|save|apply|rm
 norn backup ls|restore <备份ID>
 norn usage [--days 7] [--refresh]
+norn git status|diff|commit|push|pr
+norn review ls|add|send|resolve|rm
 norn daemon status|start|stop
 norn settings set ui.theme dark
 norn events 'session.*'            # 实时打印事件

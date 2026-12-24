@@ -26,6 +26,7 @@ use crate::events::EventBus;
 use crate::handlers;
 use crate::sessions::LiveSessions;
 use crate::terminal::{TermEvent, TerminalManager};
+use crate::watcher::WorkspaceWatcher;
 
 /// Outgoing frames queued per connection before the writer applies backpressure.
 const OUTBOX_CAPACITY: usize = 1024;
@@ -39,6 +40,10 @@ pub struct Daemon {
     pub live: LiveSessions,
     /// Login terminals (`terminal_id -> provider_id`) so exiting refreshes status.
     pub login_terminals: Mutex<HashMap<u64, String>>,
+    /// Per-repository write locks so concurrent git writes serialize cleanly.
+    pub git_locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// Debounced filesystem watcher for active workspaces.
+    pub watcher: WorkspaceWatcher,
     /// The `norn` binary hooks call back through; `None` disables hooks.
     pub norn_bin: Option<PathBuf>,
     pub started_at_ms: i64,
@@ -59,11 +64,16 @@ impl Daemon {
         db: Db,
         token: String,
         norn_bin: Option<PathBuf>,
-    ) -> (Self, mpsc::UnboundedReceiver<TermEvent>) {
+    ) -> (
+        Self,
+        mpsc::UnboundedReceiver<TermEvent>,
+        mpsc::UnboundedReceiver<String>,
+    ) {
         let (term_tx, term_rx) = mpsc::unbounded_channel();
         // Keep isolated/test instances (`NORN_HOME` set) out of the host keyring.
         let prefer_keyring = std::env::var_os("NORN_HOME").is_none();
         let secrets = SecretStore::new(&paths.data_dir, prefer_keyring);
+        let (watcher, fs_rx) = WorkspaceWatcher::start();
         let daemon = Self {
             paths,
             db,
@@ -72,6 +82,8 @@ impl Daemon {
             terminals: TerminalManager::new(term_tx),
             live: LiveSessions::default(),
             login_terminals: Mutex::new(HashMap::new()),
+            git_locks: Mutex::new(HashMap::new()),
+            watcher,
             norn_bin,
             started_at_ms: norn_core::now_ms(),
             last_usage_scan_ms: AtomicI64::new(0),
@@ -84,7 +96,7 @@ impl Daemon {
             base_env: tokio::sync::OnceCell::new(),
             shutdown: watch::channel(false).0,
         };
-        (daemon, term_rx)
+        (daemon, term_rx, fs_rx)
     }
 
     /// The environment agents run with, captured once from the login shell.

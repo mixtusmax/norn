@@ -90,6 +90,7 @@ impl Daemon {
         tracing::info!(project = %project.id, root = %project.root_path, "project added");
         self.publish_project(&project);
         self.publish_workspace(&main);
+        self.sync_watchers();
         Ok(project)
     }
 
@@ -114,6 +115,7 @@ impl Daemon {
             self.bus.publish(topics::WORKSPACE_REMOVED, json!({ "id": w.id }));
         }
         self.bus.publish(topics::PROJECT_REMOVED, json!({ "id": id }));
+        self.sync_watchers();
         Ok(())
     }
 
@@ -206,6 +208,7 @@ impl Daemon {
         self.db.insert_workspace(&ws).map_err(db_error)?;
         tracing::info!(workspace = %ws.id, path = %ws.path, "worktree created");
         self.publish_workspace(&ws);
+        self.sync_watchers();
 
         if path.join(SETUP_SCRIPT).is_file() {
             let started = self
@@ -240,6 +243,7 @@ impl Daemon {
             .map_err(db_error)?;
         let ws = self.workspace_or_err(id)?;
         self.publish_workspace(&ws);
+        self.sync_watchers();
         Ok(ws)
     }
 
@@ -274,6 +278,7 @@ impl Daemon {
         self.drop_workspace_sessions(id)?;
         self.db.delete_workspace(id).map_err(db_error)?;
         self.bus.publish(topics::WORKSPACE_REMOVED, json!({ "id": id }));
+        self.sync_watchers();
         Ok(())
     }
 

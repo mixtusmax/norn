@@ -15,11 +15,15 @@ mod handlers;
 #[cfg(unix)]
 mod providers;
 #[cfg(unix)]
+mod review;
+#[cfg(unix)]
 mod server;
 #[cfg(unix)]
 mod sessions;
 #[cfg(unix)]
 mod terminal;
+#[cfg(unix)]
+mod watcher;
 #[cfg(unix)]
 mod workspaces;
 
@@ -142,8 +146,20 @@ mod unix_main {
         if norn_bin.is_none() {
             tracing::warn!("norn binary not found next to nornd or on PATH; agent status hooks are off");
         }
-        let (daemon, mut term_events) = Daemon::new(paths, db, token, norn_bin);
+        let (daemon, mut term_events, mut fs_events) = Daemon::new(paths, db, token, norn_bin);
         let daemon = Arc::new(daemon);
+        daemon.sync_watchers();
+        {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                while let Some(ws_id) = fs_events.recv().await {
+                    daemon.bus.publish(
+                        norn_protocol::review::topics::GIT_STATUS,
+                        serde_json::json!({ "workspaceId": ws_id }),
+                    );
+                }
+            });
+        }
 
         // Capture the agent environment now so the first session starts fast,
         // then run periodic transcript usage scans (stopping cleanly on shutdown).

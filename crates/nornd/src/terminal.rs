@@ -253,6 +253,11 @@ impl Terminal {
         self.lock().exit.is_some()
     }
 
+    /// True if the program inside this terminal has enabled bracketed paste mode.
+    pub fn bracketed_paste(&self) -> bool {
+        self.lock().parser.screen().bracketed_paste()
+    }
+
     pub fn idle_for(&self) -> std::time::Duration {
         self.lock().last_output.elapsed()
     }

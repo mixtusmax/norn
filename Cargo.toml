@@ -40,6 +40,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 keyring = { version = "3", features = ["sync-secret-service", "apple-native", "windows-native"] }
 sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

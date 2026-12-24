@@ -2,7 +2,7 @@
 // Fakes the Tauri host and the daemon with sample data so the UI can be
 // checked without running the app. Never active in production builds.
 
-import type { ConfigBackup, ModelPrice, Profile, Provider, ProviderPreset } from "../lib/norn";
+import type { ConfigBackup, ModelPrice, Profile, Provider, ProviderPreset, ReviewNote } from "../lib/norn";
 
 type Callback = (payload: unknown) => void;
 
@@ -121,6 +121,22 @@ let pricing: ModelPrice[] = [
   { model: "claude-opus-4", inputPerMillion: 15, outputPerMillion: 75, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75 },
   { model: "claude-sonnet-4", inputPerMillion: 3, outputPerMillion: 15, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 },
   { model: "gpt-5", inputPerMillion: 1.25, outputPerMillion: 10, cacheReadPerMillion: 0.125, cacheWritePerMillion: 0 },
+];
+
+const reviewNotes: ReviewNote[] = [
+  {
+    id: "RN1",
+    workspaceId: "W2",
+    path: "src/auth/redirect.ts",
+    lineStart: 14,
+    lineEnd: 16,
+    anchorHash: "abc",
+    anchorText: "if (next.startsWith('/')) return next;",
+    body: "Also reject protocol-relative URLs like `//evil.example`.",
+    state: "open",
+    createdAtMs: now - 5 * min,
+    updatedAtMs: now - 5 * min,
+  },
 ];
 
 const screens: Record<string, string> = {
@@ -323,6 +339,113 @@ export function installMock() {
       case "pricing.save":
         pricing = params.prices as typeof pricing;
         return pricing;
+      case "git.status":
+        return {
+          workspaceId: params.workspaceId,
+          isGit: true,
+          branch: "norn/fix-login",
+          upstream: "origin/norn/fix-login",
+          ahead: 1,
+          behind: 0,
+          staged: [],
+          unstaged: [{ path: "src/auth/redirect.ts", oldPath: null, kind: "modified" }],
+          untracked: [{ path: "src/auth/redirect.test.ts", oldPath: null, kind: "untracked" }],
+          conflicted: [],
+          dirty: true,
+        };
+      case "git.diff":
+        return {
+          workspaceId: params.workspaceId,
+          scope: params.scope ?? "base",
+          baseRef: "main",
+          commit: null,
+          totalAdditions: 5,
+          totalDeletions: 1,
+          files: [
+            {
+              path: "src/auth/redirect.ts",
+              oldPath: null,
+              status: "modified",
+              binary: false,
+              additions: 3,
+              deletions: 1,
+              hunks: [
+                {
+                  header: "@@ -12,4 +12,6 @@ export function safeRedirect(next?: string)",
+                  oldStart: 12,
+                  oldLines: 4,
+                  newStart: 12,
+                  newLines: 6,
+                  lines: [
+                    { kind: "context", oldLine: 12, newLine: 12, content: "export function safeRedirect(next?: string) {" },
+                    { kind: "del", oldLine: 13, newLine: null, content: "  return next ?? '/';" },
+                    { kind: "add", oldLine: null, newLine: 13, content: "  if (!next) return '/';" },
+                    { kind: "add", oldLine: null, newLine: 14, content: "  if (next.startsWith('/')) return next;" },
+                    { kind: "add", oldLine: null, newLine: 15, content: "  return '/';" },
+                    { kind: "context", oldLine: 14, newLine: 16, content: "}" },
+                  ],
+                },
+              ],
+            },
+          ],
+        };
+      case "git.log":
+        return [{ hash: "abcdef123456", shortHash: "abcdef1", subject: "fix: avoid open login redirect", author: "You", timestampMs: now - 15 * min }];
+      case "git.stage":
+      case "git.unstage":
+        return rpc("git.status", params);
+      case "git.commitDraft":
+        return { message: "fix(auth): prevent open redirect in login flow", generatedBy: "heuristic", providerName: null };
+      case "git.commit":
+        return { hash: "1234567890ab", shortHash: "1234567", subject: String(params.message ?? "").split("\n")[0] };
+      case "git.push":
+        return { remote: "origin", branch: "norn/fix-login", output: "Everything up-to-date" };
+      case "git.prDraft":
+        return { title: "fix(auth): prevent open redirect in login flow", body: "## Summary\n\n- Guard login redirect target\n", baseBranch: "main", headBranch: "norn/fix-login", ghInstalled: true, generatedBy: "heuristic" };
+      case "git.prCreate":
+        return { url: "https://github.com/example/repo/pull/42", output: "https://github.com/example/repo/pull/42" };
+      case "review.list":
+        return reviewNotes.filter((n) => n.workspaceId === params.workspaceId && (params.includeResolved || n.state !== "resolved"));
+      case "review.add": {
+        const note: ReviewNote = {
+          id: `RN${nextTerminal++}`,
+          workspaceId: params.workspaceId as string,
+          path: params.path as string,
+          lineStart: params.lineStart as number,
+          lineEnd: params.lineEnd as number,
+          anchorHash: "h",
+          anchorText: "",
+          body: params.body as string,
+          state: "open",
+          createdAtMs: now,
+          updatedAtMs: now,
+        };
+        reviewNotes.push(note);
+        emit("norn://event", { seq: 0, topic: "review.changed", data: note });
+        return note;
+      }
+      case "review.update": {
+        const n = reviewNotes.find((x) => x.id === params.id);
+        if (n) {
+          if (params.body) n.body = params.body as string;
+          if (params.state) n.state = params.state as ReviewNote["state"];
+          emit("norn://event", { seq: 0, topic: "review.changed", data: n });
+        }
+        return n;
+      }
+      case "review.delete": {
+        const i = reviewNotes.findIndex((x) => x.id === params.id);
+        const removed = i >= 0 ? reviewNotes.splice(i, 1)[0] : undefined;
+        emit("norn://event", { seq: 0, topic: "review.removed", data: { id: params.id, workspaceId: removed?.workspaceId } });
+        return null;
+      }
+      case "review.sendToAgent": {
+        const ids = (params.noteIds as string[]) ?? [];
+        for (const n of reviewNotes) {
+          if (ids.includes(n.id)) n.state = "sent";
+        }
+        return { sessionId: params.sessionId, sentNoteIds: ids, promptPreview: "" };
+      }
       default:
         return null;
     }

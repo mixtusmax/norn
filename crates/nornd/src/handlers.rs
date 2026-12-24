@@ -12,6 +12,11 @@ use norn_protocol::providers::{
     self as prov, BackupListParams, PricingSaveParams, ProfileSaveParams, ProviderLoginParams, ProviderSaveParams,
     ProviderTestParams, UsageSummaryParams,
 };
+use norn_protocol::review::{
+    self as rev, GitCommitDraftParams, GitCommitParams, GitDiffParams, GitLogParams, GitPrCreateParams,
+    GitPrDraftParams, GitPushParams, GitStageParams, ReviewAddParams, ReviewListParams, ReviewSendParams,
+    ReviewUpdateParams, WorkspaceIdParams,
+};
 use serde_json::Value;
 
 use crate::agents;
@@ -185,6 +190,68 @@ pub async fn dispatch(daemon: &Daemon, method: &str, params: Value) -> Result<Va
         prov::methods::PRICING_SAVE => {
             let p: PricingSaveParams = parse(params)?;
             to_value(daemon.pricing_save(p.prices)?)
+        }
+
+        rev::methods::GIT_STATUS => {
+            let p: WorkspaceIdParams = parse(params)?;
+            to_value(daemon.git_status(&p.workspace_id).await?)
+        }
+        rev::methods::GIT_DIFF => {
+            let p: GitDiffParams = parse(params)?;
+            to_value(daemon.git_diff(p).await?)
+        }
+        rev::methods::GIT_LOG => {
+            let p: GitLogParams = parse(params)?;
+            to_value(daemon.git_log(p).await?)
+        }
+        rev::methods::GIT_STAGE => {
+            let p: GitStageParams = parse(params)?;
+            to_value(daemon.git_stage(p).await?)
+        }
+        rev::methods::GIT_UNSTAGE => {
+            let p: GitStageParams = parse(params)?;
+            to_value(daemon.git_unstage(p).await?)
+        }
+        rev::methods::GIT_COMMIT_DRAFT => {
+            let p: GitCommitDraftParams = parse(params)?;
+            to_value(daemon.git_commit_draft(&p.workspace_id, p.include_unstaged).await?)
+        }
+        rev::methods::GIT_COMMIT => {
+            let p: GitCommitParams = parse(params)?;
+            to_value(daemon.git_commit(p).await?)
+        }
+        rev::methods::GIT_PUSH => {
+            let p: GitPushParams = parse(params)?;
+            to_value(daemon.git_push(p).await?)
+        }
+        rev::methods::GIT_PR_DRAFT => {
+            let p: GitPrDraftParams = parse(params)?;
+            to_value(daemon.git_pr_draft(p).await?)
+        }
+        rev::methods::GIT_PR_CREATE => {
+            let p: GitPrCreateParams = parse(params)?;
+            to_value(daemon.git_pr_create(p).await?)
+        }
+
+        rev::methods::REVIEW_LIST => {
+            let p: ReviewListParams = parse(params)?;
+            to_value(daemon.review_list(p)?)
+        }
+        rev::methods::REVIEW_ADD => {
+            let p: ReviewAddParams = parse(params)?;
+            to_value(daemon.review_add(p)?)
+        }
+        rev::methods::REVIEW_UPDATE => {
+            let p: ReviewUpdateParams = parse(params)?;
+            to_value(daemon.review_update(p)?)
+        }
+        rev::methods::REVIEW_DELETE => {
+            let p: IdParams = parse(params)?;
+            daemon.review_delete(&p.id).map(|_| Value::Null)
+        }
+        rev::methods::REVIEW_SEND_TO_AGENT => {
+            let p: ReviewSendParams = parse(params)?;
+            to_value(daemon.review_send_to_agent(p).await?)
         }
 
         _ => Err(RpcError::new(

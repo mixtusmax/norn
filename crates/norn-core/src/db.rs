@@ -113,6 +113,23 @@ const MIGRATIONS: &[(u32, &str)] = &[
             updated_at INTEGER NOT NULL
         );",
     ),
+    (
+        4,
+        "CREATE TABLE review_note (
+            id           TEXT PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+            path         TEXT NOT NULL,
+            line_start   INTEGER NOT NULL,
+            line_end     INTEGER NOT NULL,
+            anchor_hash  TEXT NOT NULL,
+            anchor_text  TEXT NOT NULL,
+            body         TEXT NOT NULL,
+            state        TEXT NOT NULL CHECK (state IN ('open', 'sent', 'resolved', 'stale')),
+            created_at   INTEGER NOT NULL,
+            updated_at   INTEGER NOT NULL
+        );
+        CREATE INDEX review_note_workspace ON review_note(workspace_id);",
+    ),
 ];
 
 #[derive(Debug, thiserror::Error)]

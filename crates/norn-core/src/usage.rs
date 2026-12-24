@@ -386,9 +386,9 @@ pub fn summarize_usage(
     }
 
     let mut by_agent: Vec<_> = by_agent.into_values().collect();
-    by_agent.sort_by(|a, b| b.cost_micros.cmp(&a.cost_micros));
+    by_agent.sort_by_key(|a| std::cmp::Reverse(a.cost_micros));
     let mut by_model: Vec<_> = by_model.into_values().collect();
-    by_model.sort_by(|a, b| b.cost_micros.cmp(&a.cost_micros));
+    by_model.sort_by_key(|a| std::cmp::Reverse(a.cost_micros));
 
     Ok(UsageSummary {
         today_cost_micros,
